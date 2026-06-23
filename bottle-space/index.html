@@ -1,0 +1,899 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="漂流瓶留言空间 - 在星海中投递你的心声">
+  <meta name="theme-color" content="#0a1628">
+  <title>漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <!-- UI优化：页面过渡动画 -->
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pageFadeOut {
+      from { opacity: 1; transform: translateY(0); }
+      to   { opacity: 0; transform: translateY(-10px); }
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 场景容器 -->
+  <div id="three-container"></div>
+
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <!-- 主内容区域 -->
+  <div class="content-overlay">
+    <!-- ★ 每日捞瓶次数显示 -->
+    <div id="daily-pickup-count" class="daily-pickup-count">
+      <span class="daily-pickup-icon">🎣</span>
+      <span id="daily-pickup-text">加载中...</span>
+    </div>
+    <!-- ★ 成就徽章 -->
+    <a href="achievements.html" id="achievement-badge" class="achievement-badge" style="display:none;">
+      🏆 <span id="achievement-badge-count">0</span>
+    </a>
+    <!-- ★ 声音地图切换按钮 -->
+    <button class="soundmap-toggle-btn" id="soundmap-toggle-btn" title="声音地图">
+      🎵
+    </button>
+    <!-- ★ 年度回顾速览 -->
+    <div id="yearly-review-snippet" class="yearly-review-snippet" style="display:none;">
+      <div class="review-snippet-content" id="review-snippet-content"></div>
+    </div>
+    <!-- ★ 无名灯塔：我要一束光按钮 -->
+    <button class="lighthouse-beam-btn" id="lighthouse-beam-btn" title="我要一束光">
+      <span class="lighthouse-beam-btn-icon">🔆</span>
+      <span class="lighthouse-beam-btn-label">我要一束光</span>
+    </button>
+    <p class="text-muted" style="font-size: 0.85rem; margin-top: 48px; pointer-events: none;">
+      点击海面上的漂流瓶，捞起留言
+    </p>
+  </div>
+
+  <!-- 瓶子信息卡片弹出层 -->
+  <div id="bottle-info-overlay" class="bottle-info-overlay">
+    <div class="bottle-info-card">
+      <div class="bottle-info-card-header">
+        <!-- UI优化：关闭按钮添加btn-icon类 -->
+        <button class="close-btn btn-icon" id="btn-close-info">&times;</button>
+        <div id="bottle-info-type-row" class="type-row" style="display:flex; align-items:center; gap:10px;"></div>
+      </div>
+      <div class="bottle-info-card-body" id="bottle-info-card-body">
+        <div id="bottle-info-content"></div>
+      </div>
+      <div class="bottle-info-card-footer" id="bottle-info-card-footer">
+        <!-- UI优化：打开瓶子按钮添加btn-icon类 -->
+        <button class="btn btn-primary btn-icon" id="btn-open-bottle" style="display:none;">打开瓶子</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ★ 无名灯塔：特殊光束文字覆盖层 -->
+  <div id="lighthouse-special-text-overlay" class="lighthouse-special-text-overlay">
+    <div class="lighthouse-special-text-inner" id="lighthouse-special-text-inner"></div>
+  </div>
+
+  <!-- 主题切换按钮和面板由 assets/js/main.js 动态创建 -->
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- 项目 JS：本地存储（localStorage），无需任何后端服务 -->
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/voice.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <!-- ============================================================ -->
+  <!-- 首页交互：Raycaster 瓶子点击 + 数据绑定 -->
+  <!-- ============================================================ -->
+  <script>
+    // ---- 类型映射 ----
+    function getTypeLabel(type) {
+      const map = { share: '生活分享', question: '疑难问题', mood: '心情说说', story: '故事接力' };
+      return map[type] || '生活分享';
+    }
+    function getTypeClass(type) {
+      const map = { share: 'share', question: 'question', mood: 'mood', story: 'story' };
+      return map[type] || 'share';
+    }
+    function getEmotionLabel(emotion) {
+      const map = { joy: '😊 喜悦', sadness: '😢 悲伤', anxiety: '😰 焦虑', anger: '😠 愤怒', calm: '😌 平静' };
+      return map[emotion] || emotion;
+    }
+
+    // ---- 等待 ThreeScene 和 DB 模块就绪 ----
+    function waitForReady() {
+      return new Promise((resolve) => {
+        const check = () => {
+          if (
+            typeof ThreeScene !== 'undefined' &&
+            ThreeScene.getBottles &&
+            ThreeScene.getBottles().length > 0 &&
+            typeof DB !== 'undefined'
+          ) {
+            resolve();
+          } else {
+            setTimeout(check, 100);
+          }
+        };
+        check();
+      });
+    }
+
+    document.addEventListener('DOMContentLoaded', async () => {
+      await waitForReady();
+
+      const bottles = ThreeScene.getBottles();
+      const bottleMeshes = ThreeScene.getBottleMeshes();
+      const camera = ThreeScene.getCamera();
+
+      // ★ 加载每日捞瓶次数
+      let dailyPickupRemaining = 5; // 默认值
+      let dailyPickupEnabled = false; // 限制是否生效（登录用户才生效）
+      const dailyPickupCountEl = document.getElementById('daily-pickup-count');
+      const dailyPickupTextEl = document.getElementById('daily-pickup-text');
+
+      async function loadDailyPickups() {
+        try {
+          const result = await DB.getDailyPickups();
+          if (result.success && result.data) {
+            dailyPickupRemaining = result.data.remaining;
+            dailyPickupEnabled = true;
+            if (dailyPickupRemaining > 0) {
+              dailyPickupTextEl.textContent = `今日还可捞 ${dailyPickupRemaining} 次`;
+              dailyPickupCountEl.classList.remove('exhausted');
+            } else {
+              dailyPickupTextEl.textContent = '今日捞瓶次数已用完';
+              dailyPickupCountEl.classList.add('exhausted');
+            }
+          } else {
+            // 未登录或获取失败，显示默认状态
+            dailyPickupEnabled = false;
+            dailyPickupTextEl.textContent = '登录后可捞瓶子';
+            dailyPickupCountEl.classList.remove('exhausted');
+          }
+        } catch (_) {
+          dailyPickupEnabled = false;
+          dailyPickupTextEl.textContent = '登录后可捞瓶子';
+          dailyPickupCountEl.classList.remove('exhausted');
+        }
+      }
+      await loadDailyPickups();
+
+      // ★ 灯塔通知轮询
+      let unreadPollTimer = null;
+
+      function startUnreadPolling() {
+        const user = Auth.getUser();
+        if (!user) return;
+        checkUnreadCount();
+        unreadPollTimer = setInterval(checkUnreadCount, 30000);
+      }
+
+      function stopUnreadPolling() {
+        if (unreadPollTimer) {
+          clearInterval(unreadPollTimer);
+          unreadPollTimer = null;
+        }
+      }
+
+      async function checkUnreadCount() {
+        try {
+          const result = await DB.getUnreadCount();
+          if (result.success && result.data && result.data.count > 0) {
+            ThreeScene.setLighthouseActive(true);
+          } else {
+            ThreeScene.setLighthouseActive(false);
+          }
+        } catch (_) {}
+      }
+
+      startUnreadPolling();
+
+      // ★ ============================================================
+      // ★ 无名灯塔：WebSocket 在线人数 + 周期性光束 + 我要一束光
+      // ★ ============================================================
+
+      // ---- WebSocket 连接 ----
+      let ws = null;
+      let wsReconnectTimer = null;
+
+      function connectWebSocket() {
+        if (ws && ws.readyState === WebSocket.OPEN) return;
+        const protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const wsUrl = `${protocol}//${location.host}`;
+        try {
+          ws = new WebSocket(wsUrl);
+        } catch (e) {
+          console.warn('WebSocket 连接失败:', e);
+          scheduleReconnect();
+          return;
+        }
+
+        ws.onopen = () => {
+          console.log('🔆 灯塔 WebSocket 已连接');
+          if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+        };
+
+        ws.onmessage = (event) => {
+          try {
+            const msg = JSON.parse(event.data);
+            if (msg.type === 'online') {
+              ThreeScene.setOnlineCount(msg.count);
+            } else if (msg.type === 'lighthouseBeam' && msg.action === 'specialBeam') {
+              // 其他用户触发了特殊光束，也显示
+              ThreeScene.triggerSpecialBeam(msg.text, msg.username);
+              showSpecialBeamText(msg.text);
+            }
+          } catch (_) {}
+        };
+
+        ws.onclose = () => {
+          console.log('🔆 灯塔 WebSocket 已断开');
+          ws = null;
+          scheduleReconnect();
+        };
+
+        ws.onerror = () => {
+          ws = null;
+          scheduleReconnect();
+        };
+      }
+
+      function scheduleReconnect() {
+        if (wsReconnectTimer) return;
+        wsReconnectTimer = setTimeout(() => {
+          wsReconnectTimer = null;
+          connectWebSocket();
+        }, 5000);
+      }
+
+      connectWebSocket();
+
+      // ---- 周期性光束留言获取 ----
+      const _lbApiBase = (location.hostname === 'localhost' || location.hostname === '127.0.0.1' || location.hostname === '[::1]')
+        ? '/api' : '/cloud-for-leture/api';
+
+      ThreeScene.setBeamMessageFetcher(async () => {
+        try {
+          const resp = await fetch(_lbApiBase + '/lighthouse/beams');
+          const json = await resp.json();
+          if (json.success && json.data && json.data.texts) {
+            return json.data.texts;
+          }
+        } catch (_) {}
+        return [];
+      });
+
+      // ---- "我要一束光" 按钮 ----
+      const beamBtn = document.getElementById('lighthouse-beam-btn');
+      if (beamBtn) {
+        beamBtn.addEventListener('click', async () => {
+          const user = Auth.getUser();
+          if (!user) {
+            showToast('请先登录后再使用此功能', 'info');
+            setTimeout(() => { window.location.href = 'login.html'; }, 800);
+            return;
+          }
+
+          beamBtn.disabled = true;
+          beamBtn.classList.add('loading');
+          try {
+            const resp = await fetch(_lbApiBase + '/lighthouse', {
+              method: 'POST',
+              headers: {
+                'Authorization': 'Bearer ' + user.token,
+                'Content-Type': 'application/json',
+              },
+            });
+            const json = await resp.json();
+            if (json.success) {
+              // 触发 3D 特殊光束
+              ThreeScene.triggerSpecialBeam(json.data.text, json.data.source);
+              // 显示屏幕中央大字
+              showSpecialBeamText(json.data.text);
+              showToast('光束已送达，愿你被世界温柔以待 ✨', 'success');
+            } else {
+              showToast(json.error || '请求失败', 'error');
+              beamBtn.disabled = false;
+              beamBtn.classList.remove('loading');
+            }
+          } catch (err) {
+            showToast('网络错误，请稍后重试', 'error');
+            beamBtn.disabled = false;
+            beamBtn.classList.remove('loading');
+          }
+        });
+      }
+
+      // ---- 特殊光束屏幕中央文字 ----
+      function showSpecialBeamText(text) {
+        const overlay = document.getElementById('lighthouse-special-text-overlay');
+        const inner = document.getElementById('lighthouse-special-text-inner');
+        if (!overlay || !inner) return;
+        inner.textContent = text;
+        overlay.classList.add('active');
+        // 5 秒后自动隐藏
+        setTimeout(() => {
+          overlay.classList.remove('active');
+        }, 5000);
+      }
+
+      // ---- Toast 提示 ----
+      function showToast(message, type = 'info') {
+        const el = document.createElement('div');
+        el.textContent = message;
+        const colors = {
+          info: 'rgba(10, 22, 40, 0.7)',
+          success: 'rgba(46, 160, 100, 0.8)',
+          error: 'rgba(224, 96, 96, 0.8)',
+        };
+        el.style.cssText = `
+          position: fixed; top: 80px; left: 50%;
+          transform: translateX(-50%);
+          color: #fff; font-size: 0.95rem;
+          background: ${colors[type] || colors.info};
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          padding: 10px 24px; border-radius: 16px;
+          z-index: 400; pointer-events: none;
+          transition: opacity 0.3s;
+          white-space: nowrap;
+        `;
+        document.body.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 2500);
+      }
+
+      // ★ 加载成就徽章
+      if (Auth.isLoggedIn()) {
+        loadAchievementBadge();
+      }
+
+      async function loadAchievementBadge() {
+        try {
+          const result = await DB.getAchievements();
+          if (result.success && result.data && result.data.length > 0) {
+            const badge = document.getElementById('achievement-badge');
+            const count = document.getElementById('achievement-badge-count');
+            if (badge) badge.style.display = 'inline-flex';
+            if (count) count.textContent = result.data.length;
+          }
+        } catch (_) {}
+      }
+
+      // ★ 声音地图切换
+      const soundmapBtn = document.getElementById('soundmap-toggle-btn');
+      if (soundmapBtn && window.ThreeScene && window.ThreeScene.toggleSoundMap) {
+        soundmapBtn.addEventListener('click', () => {
+          const isActive = window.ThreeScene.toggleSoundMap();
+          soundmapBtn.classList.toggle('active', isActive);
+          soundmapBtn.textContent = isActive ? '🔊' : '🎵';
+          soundmapBtn.title = isActive ? '退出声音地图' : '声音地图';
+        });
+      }
+
+      // ★ 加载年度回顾速览
+      if (Auth.isLoggedIn()) {
+        loadYearlyReviewSnippet();
+      }
+
+      async function loadYearlyReviewSnippet() {
+        try {
+          const result = await DB.getYearlyReview(new Date().getFullYear());
+          if (!result.success) return;
+          const d = result.data;
+          const snippet = document.getElementById('review-snippet-content');
+          if (!snippet) return;
+          document.getElementById('yearly-review-snippet').style.display = 'block';
+          snippet.innerHTML = `
+            <a href="review.html" class="review-snippet-link">
+              <span class="review-snippet-icon">📊</span>
+              <span class="review-snippet-text">
+                <strong>${escapeHtml(d.nickname)}</strong> 在 ${d.year} 年投递了 <strong>${d.bottleCount}</strong> 个瓶子，被拾取了 <strong>${d.pickupCount}</strong> 次
+              </span>
+              <span class="review-snippet-arrow">→</span>
+            </a>
+          `;
+        } catch (_) {}
+      }
+
+      // ---- 1. 从 API 获取公开留言（最多 10 条） ----
+      const MAX_CONTENT_BOTTLES = 10;
+      let bottleMessages = [];
+      try {
+        const result = await DB.getRandomPublicMessages(MAX_CONTENT_BOTTLES);
+        if (result.success) {
+          bottleMessages = result.data;
+          console.log(`已加载 ${bottleMessages.length}/${MAX_CONTENT_BOTTLES} 条留言用于有内容瓶子`);
+        } else {
+          console.warn('获取留言失败:', result.error);
+        }
+      } catch (err) {
+        console.error('获取留言数据异常:', err);
+      }
+
+      // ---- 2. 激活有内容的瓶子 + 绑定数据 ----
+      for (let i = 0; i < bottles.length; i++) {
+        const msg = bottleMessages[i] || null;
+        if (msg) {
+          // 有留言：激活瓶子（视频 > 语音 > 图片 > 文本）
+          let bottleType = 'text';
+          if (msg.hasVideo) bottleType = 'video';
+          else if (msg.hasAudio) bottleType = 'voice';
+          else if (msg.hasImage) bottleType = 'image';
+          // ★ 好友瓶子标记
+          const isFriendBottle = msg.isFriendBottle || false;
+          // ★ 传递匿名标记
+          const isAnonymous = !!(msg.isAnonymous || msg.is_anonymous);
+          ThreeScene.activateBottle(i, bottleType, isAnonymous);
+          // ★ 好友瓶子金色光晕
+          if (isFriendBottle) {
+            ThreeScene.setBottleGlow(bottles[i].group, true);
+          }
+          bottles[i].group.userData = {
+            messageId: msg.id,
+            content: msg.content || '',
+            nickname: msg.nickname || '匿名',
+            type: msg.type || 'share',
+            createdAt: msg.createdAt,
+            replyCount: msg.replyCount || 0,
+            hasAudio: msg.hasAudio || false,
+            hasImage: msg.hasImage || false,
+            hasVideo: msg.hasVideo || false,
+            bottleType: bottleType,
+            isAnonymous: isAnonymous,  // ★ 匿名标记
+            isFriendBottle: isFriendBottle,  // ★ 好友瓶子标记
+            hasData: true,
+            isEmpty: false,
+          };
+          // ★ 声音地图：设置波形平面
+          if (msg.waveformData && Array.isArray(msg.waveformData)) {
+            window.ThreeScene.setWaveformPlane(bottles[i].group, msg.waveformData);
+          }
+        } else {
+          // 空瓶：暗淡外观，无数据
+          bottles[i].group.userData = {
+            hasData: false,
+            isEmpty: true,
+            bottleType: 'empty',
+            isAnonymous: false,
+          };
+        }
+      }
+
+      // ---- 3. Raycaster 射线检测 ----
+      const raycaster = new THREE.Raycaster();
+      raycaster.params.Points.threshold = 0.5;
+      const mouse = new THREE.Vector2();
+      let hoveredBottle = null;
+
+      /**
+       * 获取鼠标/触摸点命中的瓶子索引（-1 表示未命中）
+       */
+      function getIntersectedBottle(clientX, clientY) {
+        mouse.x = (clientX / window.innerWidth) * 2 - 1;
+        mouse.y = -(clientY / window.innerHeight) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObjects(bottleMeshes, true);
+
+        if (intersects.length === 0) return -1;
+
+        // 向上遍历找到瓶子 Group（bottleMeshes 中的元素）
+        let obj = intersects[0].object;
+        while (obj) {
+          const idx = bottleMeshes.indexOf(obj);
+          if (idx !== -1) return idx;
+          obj = obj.parent;
+        }
+        return -1;
+      }
+
+      /**
+       * 信息卡片是否打开
+       */
+      function isOverlayOpen() {
+        const overlay = document.getElementById('bottle-info-overlay');
+        return overlay && overlay.classList.contains('active');
+      }
+
+      // ---- 4. 鼠标移动：悬停高亮（空瓶不响应） ----
+      window.addEventListener('mousemove', (event) => {
+        if (isOverlayOpen()) return;
+        const idx = getIntersectedBottle(event.clientX, event.clientY);
+
+        if (idx >= 0 && idx !== hoveredBottle) {
+          // 清除之前的悬停
+          if (hoveredBottle >= 0) ThreeScene.unhighlightBottle(hoveredBottle);
+          // 空瓶不响应悬停
+          if (bottles[idx].isEmpty) {
+            hoveredBottle = -1;
+            document.documentElement.classList.remove('bottle-hover');
+            return;
+          }
+          ThreeScene.highlightBottle(idx);
+          hoveredBottle = idx;
+          document.documentElement.classList.add('bottle-hover');
+        } else if (idx < 0 && hoveredBottle >= 0) {
+          ThreeScene.unhighlightBottle(hoveredBottle);
+          hoveredBottle = -1;
+          document.documentElement.classList.remove('bottle-hover');
+        }
+      });
+
+      // ---- 5. 点击瓶子：空瓶引导写留言 + 有内容瓶弹出卡片 ----
+      window.addEventListener('click', (event) => {
+        // 跳过 UI 元素点击
+        if (event.target.closest('.navbar') ||
+            event.target.closest('.bottle-info-overlay')) return;
+
+        if (isOverlayOpen()) return;
+
+        // ★ 已登录且次数用完，禁止点击瓶子
+        if (dailyPickupEnabled && dailyPickupRemaining <= 0) {
+          showCenterToast('今日捞瓶次数已用完，明天再来吧');
+          return;
+        }
+
+        // ★ 灯塔点击检测
+        const lighthouseGroup = ThreeScene.getLighthouseGroup();
+        if (lighthouseGroup) {
+          mouse.x = (event.clientX / window.innerWidth) * 2 - 1;
+          mouse.y = -(event.clientY / window.innerHeight) * 2 + 1;
+          raycaster.setFromCamera(mouse, camera);
+          const lighthouseIntersects = raycaster.intersectObject(lighthouseGroup, true);
+          if (lighthouseIntersects.length > 0) {
+            const obj = lighthouseIntersects[0].object;
+            let isLighthouse = false;
+            let current = obj;
+            while (current) {
+              if (current.userData && current.userData.isLighthouse) {
+                isLighthouse = true;
+                break;
+              }
+              current = current.parent;
+            }
+            if (isLighthouse) {
+              DB.markRead();
+              ThreeScene.setLighthouseActive(false);
+              window.location.href = 'my_bottles.html';
+              return;
+            }
+          }
+        }
+
+        const idx = getIntersectedBottle(event.clientX, event.clientY);
+        if (idx < 0) return;
+
+        const userData = bottles[idx].group.userData;
+        showBottleInfoCard(userData);
+      });
+
+      // ---- 6. 信息卡片 ----
+      function showBottleInfoCard(userData) {
+        const overlay = document.getElementById('bottle-info-overlay');
+        const content = document.getElementById('bottle-info-content');
+        const typeRow = document.getElementById('bottle-info-type-row');
+        const btnOpen = document.getElementById('btn-open-bottle');
+        const cardBody = document.getElementById('bottle-info-card-body');
+        const card = overlay ? overlay.querySelector('.bottle-info-card') : null;
+        if (!overlay || !content) return;
+
+        // ★ 判断是否为匿名瓶
+        const isAnonymous = !!(userData && userData.isAnonymous);
+
+        // ★ 匿名瓶：添加样式类
+        if (card) {
+          card.classList.toggle('anonymous-bottle', isAnonymous);
+        }
+
+        // ★ 好友瓶：添加样式类
+        const isFriendBottle = !!(userData && userData.isFriendBottle);
+        if (card) {
+          card.classList.toggle('friend-bottle-card', isFriendBottle);
+        }
+
+        if (!userData || !userData.hasData) {
+          typeRow.innerHTML = '';
+          btnOpen.style.display = 'inline-block';
+          btnOpen.textContent = '写一个瓶子';
+          btnOpen.onclick = () => { window.location.href = 'create.html'; };
+          content.innerHTML = `
+            <p style="font-size: 1.1rem; color: #8aa0b0; text-align: center; padding: 24px 0;">
+              这个瓶子还是空的，还没有装载留言
+            </p>
+          `;
+        } else {
+          const typeLabel = getTypeLabel(userData.type);
+          const typeClass = getTypeClass(userData.type);
+          const hasContent = userData.content && userData.content.trim();
+          const isVoice = userData.bottleType === 'voice' || userData.hasAudio;
+          const hasImage = userData.hasImage;
+          const hasVideo = userData.hasVideo;
+          const contentDisplay = hasContent
+            ? escapeHtml(userData.content)
+            : (isVoice ? '<span style="color:#607888; font-style:italic;">（纯语音留言，无文字内容）</span>' : '');
+
+          // ★ 匿名瓶：显示问号图标 + 神秘来信提示
+          const anonymousBadge = isAnonymous
+            ? '<span class="anonymous-badge">❓ 神秘来信</span>'
+            : '';
+
+          // 类型标签放入 header
+          typeRow.innerHTML = `${anonymousBadge}
+            <span class="type-badge ${typeClass}">${escapeHtml(typeLabel)}</span>
+            ${isVoice ? '<span class="voice-badge">🎵 语音留言</span>' : ''}
+            ${hasVideo ? '<span class="video-badge">🎬 视频</span>' : ''}
+            ${hasContent ? `<button class="btn-voice-speak btn-icon js-speak-card" data-text="${escapeHtml(userData.content)}"
+              style="${typeof Voice !== 'undefined' && Voice.hasSynthesis ? '' : 'display:none;'}">
+              🔊 朗读
+            </button>` : ''}`;
+
+          const audioPlayerHTML = isVoice ? `
+            <div class="detail-audio-player voice-player-card" style="margin-bottom:16px;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                <span class="voice-badge">🎵 语音留言</span>
+                ${userData.duration ? `<span class="duration-badge">${formatDuration(userData.duration)}</span>` : ''}
+              </div>
+              <audio id="card-audio" controls style="width:100%;height:36px;"></audio>
+            </div>
+          ` : '';
+
+          // 显示 footer 按钮
+          btnOpen.style.display = 'block';
+          btnOpen.textContent = isAnonymous ? '打开神秘来信' : '打开瓶子';
+          btnOpen.onclick = () => openBottle(userData.messageId);
+
+          content.innerHTML = `
+            ${audioPlayerHTML}
+            <div class="card-media-placeholder" id="card-image-placeholder" style="display:none;">
+              <img id="card-image" src="" alt="留言图片" style="max-width:100%; max-height:120px; border-radius:8px; object-fit:contain;">
+            </div>
+            <div class="card-media-placeholder" id="card-video-placeholder" style="display:none;">
+              <video id="card-video" controls preload="metadata" style="max-width:100%; max-height:180px; border-radius:8px;"></video>
+            </div>
+            <div class="content-preview">${contentDisplay}</div>
+            ${userData.emotion ? `<div class="bottle-emotion emotion-${userData.emotion}">${getEmotionLabel(userData.emotion)}</div>` : ''}
+            ${userData.aiEcho ? `<div class="bottle-ai-echo">${escapeHtml(userData.aiEcho)}</div>` : ''}
+            <div class="meta-row">
+              <span>来自 ${escapeHtml(userData.nickname)}</span>
+              <span>${formatDate(userData.createdAt)}</span>
+              <span>💬 ${userData.replyCount}</span>
+            </div>
+          `;
+
+          // 如果有音频，懒加载并设置 src
+          if (userData.hasAudio) {
+            loadCardAudio(userData.messageId);
+          }
+          if (userData.hasImage) {
+            loadCardImage(userData.messageId);
+          }
+          if (userData.hasVideo) {
+            loadCardVideo(userData.messageId);
+          }
+        }
+
+        overlay.classList.add('active');
+        if (cardBody) cardBody.scrollTop = 0;
+      }
+
+      function hideBottleInfoCard() {
+        const overlay = document.getElementById('bottle-info-overlay');
+        if (overlay) {
+          overlay.classList.remove('active');
+          // ★ 移除匿名瓶样式
+          const card = overlay.querySelector('.bottle-info-card');
+          if (card) {
+            card.classList.remove('anonymous-bottle');
+            card.classList.remove('friend-bottle-card');
+          }
+        }
+        // 清理卡片音频 URL
+        const cardAudio = document.getElementById('card-audio');
+        if (cardAudio && cardAudio.dataset.blobUrl) {
+          URL.revokeObjectURL(cardAudio.dataset.blobUrl);
+          cardAudio.dataset.blobUrl = '';
+        }
+        // 清理卡片图片/视频 URL -- 视频上传功能新增
+        const cardImage = document.getElementById('card-image');
+        if (cardImage && cardImage.dataset.blobUrl) {
+          URL.revokeObjectURL(cardImage.dataset.blobUrl);
+          cardImage.dataset.blobUrl = '';
+        }
+        const cardVideo = document.getElementById('card-video');
+        if (cardVideo && cardVideo.dataset.blobUrl) {
+          URL.revokeObjectURL(cardVideo.dataset.blobUrl);
+          cardVideo.dataset.blobUrl = '';
+        }
+      }
+
+      /**
+       * 懒加载卡片音频：从 DB 获取完整留言（含 audioBlob）
+       */
+      async function loadCardAudio(messageId) {
+        try {
+          const result = await DB.getMessageById(messageId);
+          if (!result.success || !result.data || !result.data.audioBlob) return;
+          const cardAudio = document.getElementById('card-audio');
+          if (!cardAudio) return;
+          // 清理旧 URL
+          if (cardAudio.dataset.blobUrl) URL.revokeObjectURL(cardAudio.dataset.blobUrl);
+          const url = URL.createObjectURL(result.data.audioBlob);
+          cardAudio.src = url;
+          cardAudio.dataset.blobUrl = url;
+        } catch (err) {
+          console.error('[Card] 加载音频失败:', err);
+        }
+      }
+
+      /**
+       * 懒加载卡片图片 -- 视频上传功能新增
+       */
+      async function loadCardImage(messageId) {
+        try {
+          const result = await DB.getMessageById(messageId);
+          if (!result.success || !result.data || !result.data.imageBlob) return;
+          const cardImage = document.getElementById('card-image');
+          const placeholder = document.getElementById('card-image-placeholder');
+          if (!cardImage || !placeholder) return;
+          if (cardImage.dataset.blobUrl) URL.revokeObjectURL(cardImage.dataset.blobUrl);
+          const url = URL.createObjectURL(result.data.imageBlob);
+          cardImage.src = url;
+          cardImage.dataset.blobUrl = url;
+          placeholder.style.display = 'block';
+        } catch (err) {
+          console.error('[Card] 加载图片失败:', err);
+        }
+      }
+
+      /**
+       * 懒加载卡片视频 -- 视频上传功能新增
+       */
+      async function loadCardVideo(messageId) {
+        try {
+          const result = await DB.getMessageById(messageId);
+          if (!result.success || !result.data || !result.data.videoBlob) return;
+          const cardVideo = document.getElementById('card-video');
+          const placeholder = document.getElementById('card-video-placeholder');
+          if (!cardVideo || !placeholder) return;
+          if (cardVideo.dataset.blobUrl) URL.revokeObjectURL(cardVideo.dataset.blobUrl);
+          const url = URL.createObjectURL(result.data.videoBlob);
+          cardVideo.src = url;
+          cardVideo.dataset.blobUrl = url;
+          placeholder.style.display = 'block';
+        } catch (err) {
+          console.error('[Card] 加载视频失败:', err);
+        }
+      }
+
+      // 关闭按钮
+      document.getElementById('btn-close-info')?.addEventListener('click', hideBottleInfoCard);
+
+      // 点击遮罩关闭
+      document.getElementById('bottle-info-overlay')?.addEventListener('click', (e) => {
+        if (e.target === e.currentTarget) hideBottleInfoCard();
+      });
+
+      // ESC 关闭
+      document.addEventListener('keydown', (e) => {
+        if (e.key === 'Escape') hideBottleInfoCard();
+      });
+
+      // ---- 7. 打开瓶子（跳转详情页） ----
+      function openBottle(messageId) {
+        const user = Auth.getUser();
+        if (!user) {
+          showToast('请先登录后再打开瓶子', 'info');
+          setTimeout(() => {
+            window.location.href = 'login.html?redirect=' +
+              encodeURIComponent('detail.html?messageId=' + messageId);
+          }, 800);
+          return;
+        }
+        window.location.href = 'detail.html?messageId=' + messageId;
+      }
+
+      // ---- 8. 空瓶提示（屏幕中央，1.5 秒自动消失） ----
+      function showCenterToast(message) {
+        const el = document.createElement('div');
+        el.textContent = message;
+        el.style.cssText = `
+          position: fixed; top: 50%; left: 50%;
+          transform: translate(-50%, -50%);
+          color: rgba(200, 180, 150, 0.9);
+          font-size: 1.1rem;
+          background: rgba(10, 22, 40, 0.7);
+          backdrop-filter: blur(8px);
+          -webkit-backdrop-filter: blur(8px);
+          padding: 12px 24px; border-radius: 16px;
+          z-index: 300; pointer-events: none;
+          transition: opacity 0.3s;
+        `;
+        document.body.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          setTimeout(() => el.remove(), 300);
+        }, 1500);
+      }
+
+      // ---- 9. 语音朗读逻辑（卡片弹窗中的朗读按钮） ----
+      let cardSpeakBtn = null;
+
+      document.addEventListener('click', (e) => {
+        const speakBtn = e.target.closest('.js-speak-card');
+        if (!speakBtn) return;
+
+        const text = speakBtn.getAttribute('data-text');
+        if (!text) return;
+
+        // 点击正在朗读的按钮 → 停止
+        if (speakBtn === cardSpeakBtn) {
+          Voice.stopAll();
+          resetCardSpeakBtn(speakBtn);
+          cardSpeakBtn = null;
+          return;
+        }
+
+        // 停止前一个
+        if (cardSpeakBtn) resetCardSpeakBtn(cardSpeakBtn);
+        Voice.stopAll();
+
+        const ctrl = Voice.speakText(text);
+        if (ctrl) {
+          speakBtn.classList.add('speaking');
+          speakBtn.innerHTML = '⏹️ 停止朗读';
+          cardSpeakBtn = speakBtn;
+
+          const checkEnd = setInterval(() => {
+            if (!ctrl.isSpeaking()) {
+              clearInterval(checkEnd);
+              resetCardSpeakBtn(speakBtn);
+              if (cardSpeakBtn === speakBtn) cardSpeakBtn = null;
+            }
+          }, 300);
+        }
+      });
+
+      function resetCardSpeakBtn(btn) {
+        btn.classList.remove('speaking');
+        btn.innerHTML = '🔊 朗读';
+      }
+
+      // 页面卸载时清理
+      window.addEventListener('beforeunload', () => {
+        stopUnreadPolling();
+        if (ws) { ws.close(); ws = null; }
+        if (wsReconnectTimer) { clearTimeout(wsReconnectTimer); wsReconnectTimer = null; }
+        const cardAudio = document.getElementById('card-audio');
+        if (cardAudio && cardAudio.dataset.blobUrl) {
+          URL.revokeObjectURL(cardAudio.dataset.blobUrl);
+        }
+      });
+    });
+  </script>
+</body>
+</html>

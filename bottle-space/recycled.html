@@ -1,0 +1,219 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>回收站 - 漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    body { animation: pageFadeIn 0.4s ease-out; }
+    .recycled-container {
+      max-width: 650px;
+      margin: 0 auto;
+      padding: 20px;
+      height: calc(100vh - 56px);
+      overflow-y: auto;
+    }
+    .recycled-header {
+      text-align: center;
+      margin-bottom: 24px;
+    }
+    .recycled-header h2 {
+      color: var(--color-accent);
+      font-size: 1.3rem;
+      margin-bottom: 4px;
+    }
+    .recycled-header p {
+      color: var(--color-dim-star);
+      font-size: 0.85rem;
+    }
+    .recycled-card {
+      padding: 16px;
+      border-radius: 14px;
+      margin-bottom: 12px;
+      background: rgba(255,255,255,0.04);
+      border: 1px solid rgba(100,180,200,0.12);
+      transition: all var(--transition-normal);
+    }
+    .recycled-card:hover {
+      border-color: rgba(100,180,200,0.25);
+      background: rgba(255,255,255,0.06);
+    }
+    .recycled-card .card-header {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+    .recycled-card .status-badge {
+      padding: 3px 10px;
+      border-radius: 10px;
+      font-size: 0.72rem;
+      font-weight: 600;
+    }
+    .status-returned {
+      background: rgba(100,200,180,0.12);
+      color: #64c8b4;
+      border: 1px solid rgba(100,200,180,0.2);
+    }
+    .status-collected {
+      background: rgba(232,180,124,0.12);
+      color: #e8b47c;
+      border: 1px solid rgba(232,180,124,0.2);
+    }
+    .recycled-card .card-content {
+      color: var(--color-starlight);
+      font-size: 0.85rem;
+      line-height: 1.5;
+      margin-bottom: 8px;
+      white-space: pre-wrap;
+    }
+    .recycled-card .card-poem {
+      color: #aabbdd;
+      font-style: italic;
+      line-height: 1.7;
+      padding: 8px 0;
+      border-left: 2px solid rgba(100,180,200,0.2);
+      padding-left: 12px;
+      margin: 8px 0;
+    }
+    .recycled-card .card-meta {
+      font-size: 0.72rem;
+      color: var(--color-dim-star);
+      display: flex;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .recycled-card .card-link {
+      display: inline-block;
+      margin-top: 8px;
+      font-size: 0.75rem;
+      color: var(--color-accent);
+      text-decoration: none;
+    }
+    .recycled-card .card-link:hover {
+      text-decoration: underline;
+    }
+    .recycled-empty {
+      text-align: center;
+      padding: 60px 0;
+      color: var(--color-dim-star);
+    }
+    .recycled-empty .empty-icon {
+      font-size: 3rem;
+      margin-bottom: 12px;
+    }
+    .recycled-loading {
+      text-align: center;
+      padding: 40px 0;
+      color: var(--color-dim-star);
+    }
+  </style>
+</head>
+<body>
+  <div id="three-container" style="opacity:0.25;"></div>
+
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html" class="active">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <div class="content-overlay">
+    <div class="recycled-container">
+      <div class="recycled-header">
+        <h2>♻️ 回收站</h2>
+        <p>被归还和珍藏的瓶子</p>
+      </div>
+
+      <div class="recycled-loading" id="recycled-loading">
+        <div class="spinner" style="margin: 0 auto 12px; width: 30px; height: 30px; border: 3px solid rgba(100,180,200,0.15); border-top-color: #e8b47c; border-radius: 50%; animation: spin 1s linear infinite;"></div>
+        <p>加载中...</p>
+      </div>
+
+      <div id="recycled-list"></div>
+
+      <div class="recycled-empty" id="recycled-empty" style="display:none;">
+        <div class="empty-icon">🌊</div>
+        <p>还没有被归还或珍藏的瓶子</p>
+        <p style="font-size:0.8rem; margin-top:4px;">创建瓶子时开启"希望被回收"，拾取者可以归还给你</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!Auth.isLoggedIn()) {
+        window.location.href = 'login.html?redirect=recycled.html';
+        return;
+      }
+
+      const loadingEl = document.getElementById('recycled-loading');
+      const listEl = document.getElementById('recycled-list');
+      const emptyEl = document.getElementById('recycled-empty');
+
+      loadRecycled();
+
+      async function loadRecycled() {
+        try {
+          const result = await DB.getRecycledMessages();
+          if (!result.success) {
+            loadingEl.innerHTML = '<p style="color:#e88;">加载失败</p>';
+            return;
+          }
+
+          const messages = result.data || [];
+          loadingEl.style.display = 'none';
+
+          if (messages.length === 0) {
+            emptyEl.style.display = 'block';
+            return;
+          }
+
+          listEl.innerHTML = messages.map(msg => {
+            const statusLabel = msg.status === 'returned' ? '🌊 已归还' : '💎 已珍藏';
+            const statusClass = msg.status === 'returned' ? 'status-returned' : 'status-collected';
+            const isPoem = msg.isPoem;
+
+            return `
+              <div class="recycled-card">
+                <div class="card-header">
+                  <span class="status-badge ${statusClass}">${statusLabel}</span>
+                  ${isPoem ? '<span style="font-size:0.72rem;color:#8899bb;">诗歌</span>' : ''}
+                </div>
+                <div class="${isPoem ? 'card-poem' : 'card-content'}">${isPoem ? formatPoemContent(msg.content) : escapeHtml((msg.content || '').slice(0, 200))}</div>
+                <div class="card-meta">
+                  <span>${formatDate(msg.createdAt)}</span>
+                  ${msg.city ? `<span>📍 ${escapeHtml(msg.city)}</span>` : ''}
+                </div>
+                <a href="detail.html?messageId=${msg.id}" class="card-link">查看详情 →</a>
+              </div>
+            `;
+          }).join('');
+        } catch (err) {
+          loadingEl.innerHTML = '<p style="color:#e88;">加载失败</p>';
+        }
+      }
+    });
+  </script>
+</body>
+</html>

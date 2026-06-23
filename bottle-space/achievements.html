@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>成就 - 漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    body { animation: pageFadeIn 0.4s ease-out; }
+    .achievements-container {
+      max-width: 650px;
+      margin: 0 auto;
+      padding: 20px;
+      height: calc(100vh - 56px);
+      overflow-y: auto;
+    }
+    .achievement-stats {
+      text-align: center;
+      margin-bottom: 24px;
+      padding: 16px;
+      border-radius: 16px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid var(--glass-border);
+    }
+    .achievement-stats .count {
+      font-size: 2rem;
+      font-weight: 700;
+      color: var(--color-accent);
+    }
+    .achievement-stats .label {
+      font-size: 0.85rem;
+      color: var(--color-dim-star);
+    }
+    .achievement-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      gap: 12px;
+    }
+    .achievement-card {
+      padding: 16px;
+      border-radius: 14px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255, 255, 255, 0.03);
+      transition: all var(--transition-normal);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .achievement-card.unlocked {
+      border-color: rgba(232, 180, 124, 0.3);
+      background: rgba(232, 180, 124, 0.06);
+    }
+    .achievement-card.locked {
+      opacity: 0.5;
+      filter: grayscale(0.8);
+    }
+    .achievement-icon {
+      font-size: 2rem;
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .achievement-card.unlocked .achievement-icon {
+      background: rgba(232, 180, 124, 0.15);
+    }
+    .achievement-card.locked .achievement-icon {
+      background: rgba(100, 100, 100, 0.15);
+    }
+    .achievement-info {
+      flex: 1;
+      min-width: 0;
+    }
+    .achievement-name {
+      font-weight: 600;
+      color: var(--color-starlight);
+      font-size: 0.95rem;
+      margin-bottom: 4px;
+    }
+    .achievement-desc {
+      font-size: 0.78rem;
+      color: var(--color-dim-star);
+      line-height: 1.4;
+    }
+    .achievement-time {
+      font-size: 0.7rem;
+      color: var(--color-accent);
+      margin-top: 4px;
+    }
+    @media (max-width: 768px) {
+      .achievement-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="three-container" style="opacity:0.3;"></div>
+
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html" class="active">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <div class="content-overlay">
+    <div class="achievements-container">
+      <div class="achievement-stats">
+        <div class="count" id="achievement-count">0</div>
+        <div class="label">已解锁成就 / 6</div>
+      </div>
+      <div class="achievement-grid" id="achievement-grid">
+        <div class="no-data" style="grid-column:1/-1;">加载中...</div>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!Auth.isLoggedIn()) {
+        window.location.href = 'login.html?redirect=achievements.html';
+        return;
+      }
+
+      loadAchievements();
+    });
+
+    // 成就定义
+    const ACHIEVEMENT_DEFS = {
+      first_bottle:   { name: '初次投递', desc: '投递你的第一个漂流瓶', icon: '🏺' },
+      collector_50:   { name: '收藏家',   desc: '累计拾取 50 个瓶子', icon: '🎣' },
+      echo_10:        { name: '回声',     desc: '收到 10 条回复', icon: '💬' },
+      night_owl:      { name: '夜猫子',   desc: '在凌晨 0-4 点投递瓶子', icon: '🦉' },
+      ocean_crosser:  { name: '跨海者',   desc: '瓶子被 5 个以上不同用户拾取', icon: '🌊' },
+      storyteller:    { name: '故事家',   desc: '参与完成一个故事瓶', icon: '📖' },
+    };
+
+    async function loadAchievements() {
+      const result = await DB.getAchievements();
+      const container = document.getElementById('achievement-grid');
+      const countEl = document.getElementById('achievement-count');
+
+      if (!result.success) {
+        container.innerHTML = '<div class="no-data" style="grid-column:1/-1;">加载失败</div>';
+        return;
+      }
+
+      const unlocked = result.data || [];
+      const unlockedKeys = new Set(unlocked.map(a => a.achievementKey));
+      const unlockedMap = {};
+      unlocked.forEach(a => { unlockedMap[a.achievementKey] = a.unlockedAt; });
+
+      countEl.textContent = unlocked.length;
+
+      container.innerHTML = Object.entries(ACHIEVEMENT_DEFS).map(([key, def]) => {
+        const isUnlocked = unlockedKeys.has(key);
+        const cls = isUnlocked ? 'unlocked' : 'locked';
+        const timeHTML = isUnlocked
+          ? `<div class="achievement-time">解锁于 ${formatDate(unlockedMap[key])}</div>`
+          : '';
+        return `
+          <div class="achievement-card ${cls}">
+            <div class="achievement-icon">${isUnlocked ? def.icon : '🔒'}</div>
+            <div class="achievement-info">
+              <div class="achievement-name">${def.name}</div>
+              <div class="achievement-desc">${def.desc}</div>
+              ${timeHTML}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+  </script>
+</body>
+</html>

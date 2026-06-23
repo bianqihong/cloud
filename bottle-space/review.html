@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>年度回顾 - 漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    body { animation: pageFadeIn 0.4s ease-out; }
+    .review-container {
+      max-width: 650px;
+      margin: 0 auto;
+      padding: 20px;
+      height: calc(100vh - 56px);
+      overflow-y: auto;
+    }
+    .review-year-selector {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .review-year-selector select {
+      padding: 8px 16px;
+      border-radius: 10px;
+      border: 1px solid var(--glass-border);
+      background: rgba(255,255,255,0.06);
+      color: var(--color-starlight);
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .review-year-selector select option {
+      background: #1a2a3a;
+      color: #e0e8f0;
+    }
+    .review-card {
+      position: relative;
+      border-radius: 20px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #0a1e2e 0%, #152a3a 30%, #1a3a4a 60%, #0d2840 100%);
+      border: 1px solid rgba(100, 180, 220, 0.2);
+      box-shadow: 0 8px 40px rgba(0, 0, 0, 0.4);
+      padding: 0;
+    }
+    .review-card-header {
+      position: relative;
+      padding: 32px 24px 24px;
+      text-align: center;
+      background: linear-gradient(180deg, rgba(10, 50, 80, 0.6) 0%, transparent 100%);
+      overflow: hidden;
+    }
+    .review-card-header::before {
+      content: '';
+      position: absolute;
+      top: -50px; left: 50%; transform: translateX(-50%);
+      width: 200px; height: 200px;
+      background: radial-gradient(circle, rgba(255, 200, 100, 0.15) 0%, transparent 70%);
+      border-radius: 50%;
+    }
+    .review-stars {
+      position: absolute;
+      top: 20px; left: 20px; right: 20px;
+      font-size: 0.6rem;
+      color: rgba(255, 255, 255, 0.4);
+      pointer-events: none;
+    }
+    .review-title {
+      font-size: 1.5rem;
+      font-weight: 700;
+      color: #e8c87c;
+      margin-bottom: 4px;
+      position: relative;
+    }
+    .review-subtitle {
+      font-size: 0.85rem;
+      color: rgba(160, 200, 220, 0.7);
+      position: relative;
+    }
+    .review-body {
+      padding: 20px 24px;
+    }
+    .review-stats {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .review-stat {
+      text-align: center;
+      padding: 14px 8px;
+      border-radius: 14px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(100, 180, 220, 0.1);
+    }
+    .review-stat .stat-number {
+      font-size: 1.6rem;
+      font-weight: 700;
+      color: #e8c87c;
+      line-height: 1.2;
+    }
+    .review-stat .stat-label {
+      font-size: 0.7rem;
+      color: rgba(160, 200, 220, 0.6);
+      margin-top: 4px;
+    }
+    .review-highlight {
+      margin-bottom: 20px;
+      padding: 16px;
+      border-radius: 14px;
+      background: rgba(255, 200, 100, 0.06);
+      border: 1px solid rgba(255, 200, 100, 0.15);
+    }
+    .review-highlight-title {
+      font-size: 0.8rem;
+      color: #e8c87c;
+      margin-bottom: 8px;
+      font-weight: 600;
+    }
+    .review-highlight-content {
+      color: rgba(200, 220, 240, 0.8);
+      font-size: 0.85rem;
+      line-height: 1.5;
+      font-style: italic;
+    }
+    .review-highlight-author {
+      font-size: 0.7rem;
+      color: rgba(160, 200, 220, 0.5);
+      margin-top: 6px;
+      text-align: right;
+    }
+    .review-insights {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 20px;
+    }
+    .review-tag {
+      padding: 6px 14px;
+      border-radius: 20px;
+      font-size: 0.75rem;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(100, 180, 220, 0.15);
+      color: rgba(180, 210, 230, 0.7);
+    }
+    .review-tag .tag-icon {
+      margin-right: 4px;
+    }
+    .review-card-footer {
+      text-align: center;
+      padding: 16px 24px 24px;
+      border-top: 1px solid rgba(100, 180, 220, 0.08);
+    }
+    .review-card-footer p {
+      font-size: 0.8rem;
+      color: rgba(160, 200, 220, 0.5);
+    }
+    .review-actions {
+      display: flex;
+      gap: 10px;
+      justify-content: center;
+      margin-top: 20px;
+    }
+    .review-actions .btn {
+      padding: 10px 20px;
+      font-size: 0.85rem;
+    }
+    .review-wave {
+      position: relative;
+      height: 30px;
+      overflow: hidden;
+    }
+    .review-wave::before {
+      content: '';
+      position: absolute;
+      bottom: 0; left: -50%;
+      width: 200%; height: 30px;
+      background: linear-gradient(180deg, transparent 0%, rgba(20, 80, 120, 0.3) 50%, rgba(10, 40, 60, 0.5) 100%);
+      border-radius: 50% 50% 0 0;
+    }
+    .review-loading {
+      text-align: center;
+      padding: 60px 0;
+      color: rgba(160, 200, 220, 0.6);
+    }
+    .review-loading .spinner {
+      width: 36px; height: 36px;
+      margin: 0 auto 12px;
+      border: 3px solid rgba(100,180,220,0.15);
+      border-top-color: #e8c87c;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @media (max-width: 768px) {
+      .review-stats { grid-template-columns: repeat(2, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <div id="three-container" style="opacity:0.25;"></div>
+
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html" class="active">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <div class="content-overlay">
+    <div class="review-container">
+      <div class="review-year-selector">
+        <label style="color:var(--color-dim-star);font-size:0.9rem;">选择年份：</label>
+        <select id="year-select">
+          <option value="2026">2026</option>
+          <option value="2025">2025</option>
+        </select>
+        <button class="btn btn-primary btn-icon" id="load-review-btn">📊 查看回顾</button>
+      </div>
+
+      <div id="review-content">
+        <div class="review-loading">
+          <div class="spinner"></div>
+          <p>正在生成你的年度回顾...</p>
+        </div>
+      </div>
+
+      <div class="review-actions" id="review-actions" style="display:none;">
+        <button class="btn btn-primary btn-icon" id="save-image-btn">📸 保存为图片</button>
+        <button class="btn btn-secondary btn-icon" id="share-btn">🔗 复制链接</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/main.js"></script>
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      if (!Auth.isLoggedIn()) {
+        window.location.href = 'login.html?redirect=review.html';
+        return;
+      }
+
+      const yearSelect = document.getElementById('year-select');
+      const loadBtn = document.getElementById('load-review-btn');
+      const reviewContent = document.getElementById('review-content');
+      const reviewActions = document.getElementById('review-actions');
+
+      // 默认加载当前年份
+      loadReview();
+
+      loadBtn.addEventListener('click', loadReview);
+
+      document.getElementById('save-image-btn').addEventListener('click', async () => {
+        const card = document.querySelector('.review-card');
+        if (!card) return;
+        const btn = document.getElementById('save-image-btn');
+        btn.disabled = true;
+        btn.textContent = '生成中...';
+        try {
+          const canvas = await html2canvas(card, {
+            backgroundColor: '#0a1e2e',
+            scale: 2,
+            useCORS: true,
+          });
+          const link = document.createElement('a');
+          link.download = `年度回顾_${yearSelect.value}.png`;
+          link.href = canvas.toDataURL('image/png');
+          link.click();
+          showToast('图片已保存');
+        } catch (err) {
+          showToast('保存失败，请重试');
+        }
+        btn.disabled = false;
+        btn.textContent = '📸 保存为图片';
+      });
+
+      document.getElementById('share-btn').addEventListener('click', () => {
+        const url = window.location.origin + window.location.pathname + '?year=' + yearSelect.value;
+        navigator.clipboard.writeText(url).then(() => {
+          showToast('链接已复制');
+        }).catch(() => {
+          showToast('复制失败');
+        });
+      });
+
+      async function loadReview() {
+        const year = yearSelect.value;
+        reviewContent.innerHTML = '<div class="review-loading"><div class="spinner"></div><p>正在生成你的年度回顾...</p></div>';
+        reviewActions.style.display = 'none';
+
+        const result = await DB.getYearlyReview(year);
+        if (!result.success) {
+          reviewContent.innerHTML = `<div class="review-loading"><p style="color:#e88;">${result.error || '加载失败'}</p></div>`;
+          return;
+        }
+
+        const d = result.data;
+        const typeLabels = {
+          '语音留言': '生活分享',
+          '语音提问': '疑难问题',
+          '语音心情': '心情说说',
+          '故事接力': '故事接力',
+        };
+        const topTypeLabel = typeLabels[d.topType] || d.topType || '暂无数据';
+
+        // 生成随机星星
+        const stars = Array.from({length: 20}, () => {
+          const x = Math.random() * 100;
+          const y = Math.random() * 100;
+          const size = Math.random() * 0.4 + 0.3;
+          const opacity = Math.random() * 0.5 + 0.2;
+          return `<span style="position:absolute;left:${x}%;top:${y}%;font-size:${size}rem;opacity:${opacity};">✦</span>`;
+        }).join('');
+
+        reviewContent.innerHTML = `
+          <div class="review-card" id="review-card">
+            <div class="review-card-header">
+              <div class="review-stars">${stars}</div>
+              <div class="review-title">${d.year} 年度回顾</div>
+              <div class="review-subtitle">${escapeHtml(d.nickname)} 的漂流日志</div>
+            </div>
+            <div class="review-body">
+              <div class="review-stats">
+                <div class="review-stat">
+                  <div class="stat-number">${d.bottleCount}</div>
+                  <div class="stat-label">🏺 投递瓶子</div>
+                </div>
+                <div class="review-stat">
+                  <div class="stat-number">${d.pickupCount}</div>
+                  <div class="stat-label">👋 被拾取次数</div>
+                </div>
+                <div class="review-stat">
+                  <div class="stat-number">${d.pickedCount}</div>
+                  <div class="stat-label">🎣 拾取瓶子</div>
+                </div>
+                <div class="review-stat">
+                  <div class="stat-number">${d.replyCount}</div>
+                  <div class="stat-label">💬 收到回复</div>
+                </div>
+                <div class="review-stat">
+                  <div class="stat-number">${d.achievementCount}</div>
+                  <div class="stat-label">🏆 解锁成就</div>
+                </div>
+                <div class="review-stat">
+                  <div class="stat-number">${d.gardenCount}</div>
+                  <div class="stat-label">🪸 花园物品</div>
+                </div>
+              </div>
+              ${d.warmReply ? `
+              <div class="review-highlight">
+                <div class="review-highlight-title">💌 最暖心的回复</div>
+                <div class="review-highlight-content">"${escapeHtml(d.warmReply.content)}"</div>
+                <div class="review-highlight-author">—— ${escapeHtml(d.warmReply.replyAuthor)} · ${formatDate(d.warmReply.replyTime)}</div>
+              </div>
+              ` : ''}
+              <div class="review-insights">
+                <div class="review-tag"><span class="tag-icon">🕐</span> 最常投递时段：${d.peakHourLabel}</div>
+                <div class="review-tag"><span class="tag-icon">📝</span> 最爱类型：${topTypeLabel}</div>
+              </div>
+            </div>
+            <div class="review-wave"></div>
+            <div class="review-card-footer">
+              <p>🌊 漂流瓶留言空间 · ${d.year} 年</p>
+            </div>
+          </div>
+        `;
+
+        reviewActions.style.display = 'flex';
+      }
+    });
+  </script>
+</body>
+</html>

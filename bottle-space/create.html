@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="写下你的漂流瓶 - 漂流瓶留言空间">
+  <meta name="theme-color" content="#0a1628">
+  <title>写下漂流瓶 - 漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <!-- UI优化：页面过渡动画 -->
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(12px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pageFadeOut {
+      to { opacity: 0; transform: translateY(-8px); }
+    }
+    body { animation: pageFadeIn 0.5s ease-out; }
+    .page-exit { animation: pageFadeOut 0.25s ease-in forwards; }
+  </style>
+</head>
+<body>
+  <!-- 3D 场景容器 -->
+  <div id="three-container"></div>
+
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <!-- 主内容区域 -->
+  <div class="content-overlay" style="overflow: hidden;">
+    <div class="card create-form-scroll" style="max-width: 520px;">
+      <!-- 兼容性提示 -->
+      <div id="compat-warning" style="display:none;background:rgba(220,180,80,0.12);border:1px solid rgba(220,180,80,0.25);border-radius:12px;padding:10px 14px;margin-bottom:16px;font-size:0.82rem;color:#d4a86c;text-align:center;">
+        ⚠️ 录音功能需要 HTTPS 或 localhost 环境，请使用 Live Server 打开
+      </div>
+      <h2 class="card-title">写下你的漂流瓶</h2>
+
+      <form id="create-form">
+        <!-- 语音录制区域（核心交互） -->
+        <div class="form-group">
+          <label>语音留言 <span style="font-weight:400;color:#607888;font-size:0.8rem;">（点击下方麦克风开始录音）</span></label>
+          <div class="audio-section">
+            <!-- UI优化：添加 btn-icon 类，提升圆形图标按钮悬停效果 -->
+            <button type="button" id="record-btn" class="btn-record btn-record-large btn-icon" title="点击开始录音">
+              <span class="record-icon">🎤</span> 开始录音
+            </button>
+            <div class="recording-timer" id="record-timer"></div>
+            <div class="audio-preview" id="audio-preview">
+              <audio id="audio-player" controls></audio>
+              <button type="button" class="btn-delete-audio" id="btn-delete-audio" title="删除录音">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 留言内容（可选，作为文字摘要） -->
+        <div class="form-group">
+          <label for="bottle-content">一句话描述（选填）</label>
+          <textarea
+            id="bottle-content"
+            class="form-input"
+            placeholder="为你的语音留言添加一段文字描述..."
+            maxlength="1000"
+            style="min-height: 80px;"
+          ></textarea>
+          <div style="text-align: right; font-size: 0.8rem; color: #607888; margin-top: 4px;">
+            <span id="char-count">0</span> / 1000
+          </div>
+        </div>
+
+        <!-- 图片上传区域（可选）-- 视频上传功能新增 -->
+        <div class="form-group">
+          <label>图片（选填）</label>
+          <div class="media-upload-area" id="image-upload-area">
+            <div class="media-upload-dropzone" id="image-dropzone">
+              <!-- UI优化：图标颜色使用 currentColor 确保主题适配 -->
+              <span class="media-upload-icon" style="color: currentColor;">�</span>
+              <span class="media-upload-text">点击上传图片或拖拽到此处</span>
+              <span class="media-upload-hint">支持 JPG、PNG、GIF，≤ 5MB</span>
+              <input type="file" id="image-input" accept="image/*" style="display:none;">
+            </div>
+            <div class="media-preview" id="image-preview" style="display:none;">
+              <img id="image-preview-img" src="" alt="图片预览">
+              <button type="button" class="media-delete-btn" id="btn-delete-image" title="移除图片">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 视频上传区域（可选）-- 视频上传功能新增 -->
+        <div class="form-group">
+          <label>视频（选填）</label>
+          <div class="media-upload-area" id="video-upload-area">
+            <div class="media-upload-dropzone" id="video-dropzone">
+              <!-- UI优化：图标颜色使用 currentColor 确保主题适配 -->
+              <span class="media-upload-icon" style="color: currentColor;">🎬</span>
+              <span class="media-upload-text">点击上传视频或拖拽到此处</span>
+              <span class="media-upload-hint">支持 MP4、WebM，≤ 20MB</span>
+              <input type="file" id="video-input" accept="video/*" style="display:none;">
+            </div>
+            <div class="media-preview" id="video-preview" style="display:none;">
+              <video id="video-preview-player" muted preload="metadata" controls></video>
+              <button type="button" class="media-delete-btn" id="btn-delete-video" title="移除视频">✕</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- 类型选择 -->
+        <div class="form-group">
+          <label for="bottle-type">类型</label>
+          <select id="bottle-type" class="form-input">
+            <option value="share">生活分享</option>
+            <option value="question">疑难问题</option>
+            <option value="mood">心情说说</option>
+            <option value="story">故事接力</option>
+            <option value="poem">诗歌</option>
+          </select>
+        </div>
+
+        <!-- 公开选项 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-public" checked>
+            <span>公开此留言（其他用户可以随机拾取到）</span>
+          </label>
+        </div>
+
+        <!-- ★ 匿名选项 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-anonymous">
+            <span>匿名投递（匿名瓶将隐藏你的身份，使用特殊视觉外观）</span>
+          </label>
+        </div>
+
+        <!-- ★ 地理位置：不共享位置 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-no-location">
+            <span>📍 不共享位置（默认会记录你的城市）</span>
+          </label>
+          <p style="font-size:0.75rem; color:#607888; margin-top:4px;">
+            仅存储城市名，不会记录精确坐标
+          </p>
+        </div>
+
+        <!-- ★ 好友可见 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-friends-only">
+            <span>🔒 仅好友可见</span>
+          </label>
+          <p style="font-size:0.75rem; color:#607888; margin-top:4px;">
+            仅你的好友可以看到这个瓶子（不公开）
+          </p>
+        </div>
+
+        <!-- ★ 不完美博物馆 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-imperfect">
+            <span>🏛️ 放入不完美博物馆</span>
+          </label>
+          <p style="font-size:0.75rem; color:#607888; margin-top:4px;">
+            把你的不完美珍藏起来，让世界看到真实的你
+          </p>
+        </div>
+
+        <!-- ★ AI 诗歌生成 -->
+        <div class="form-group" id="poem-section">
+          <button type="button" class="btn btn-secondary btn-block" id="ai-poem-btn">
+            🤖 让 AI 写首诗
+          </button>
+          <div class="poem-input-area" id="poem-input-area" style="display:none; margin-top:12px;">
+            <input type="text" id="poem-keywords" placeholder="输入关键词，如：星空 离别" maxlength="50" style="margin-bottom:8px;">
+            <button type="button" class="btn btn-primary btn-sm" id="poem-generate-btn">生成诗歌</button>
+            <div class="poem-result" id="poem-result" style="display:none; margin-top:12px;">
+              <div class="poem-text" id="poem-text"></div>
+              <div style="display:flex; gap:8px; margin-top:8px;">
+                <button type="button" class="btn btn-primary btn-sm" id="poem-use-btn">使用此诗</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="poem-regenerate-btn">重新生成</button>
+              </div>
+            </div>
+            <div class="poem-loading" id="poem-loading" style="display:none; text-align:center; padding:20px; color:#607888;">
+              <div class="spinner"></div>
+              <p>AI 正在创作...</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- ★ 反向漂流：希望回收 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-recyclable">
+            <span>♻️ 希望被回收（允许拾取者归还或珍藏）</span>
+          </label>
+          <p style="font-size:0.75rem; color:#607888; margin-top:4px;">
+            开启后，拾取者可以选择将瓶子归还给你或永久珍藏
+          </p>
+        </div>
+
+        <!-- ★ 时间胶囊：定时投递 -->
+        <div class="form-group">
+          <label class="checkbox-label">
+            <input type="checkbox" id="bottle-scheduled">
+            <span>⏰ 定时投递（时间胶囊）</span>
+          </label>
+          <div id="scheduled-picker" style="display:none; margin-top: 10px;">
+            <input type="datetime-local" id="bottle-unlock-at" class="form-input" 
+                   style="cursor:pointer;">
+            <p style="font-size:0.75rem; color:#607888; margin-top:4px;">
+              设置未来时间，瓶子将在指定时间后才会出现在海面上
+            </p>
+          </div>
+        </div>
+
+        <!-- 提交按钮 -->
+        <!-- UI优化：添加 btn-loading 支持，data-loading-text 提供加载中提示文字 -->
+        <button type="submit" class="btn btn-primary btn-block" id="submit-btn" data-loading-text="提交中...">
+          投递瓶子
+        </button>
+      </form>
+
+      <p class="text-center mt-16">
+        <a href="index.html" class="btn btn-secondary">返回首页</a>
+      </p>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- 项目 JS：本地存储（localStorage），无需任何后端服务 -->
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/voice.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <!-- 页面交互逻辑 -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // 认证守卫：未登录跳转
+      try { Auth.initAuthGuard(); } catch (_) { return; }
+
+      const contentEl = document.getElementById('bottle-content');
+      const charCount = document.getElementById('char-count');
+      const form = document.getElementById('create-form');
+      const submitBtn = document.getElementById('submit-btn');
+      const recordBtn = document.getElementById('record-btn');
+      const recordTimer = document.getElementById('record-timer');
+      const audioPreview = document.getElementById('audio-preview');
+      const audioPlayer = document.getElementById('audio-player');
+      const btnDeleteAudio = document.getElementById('btn-delete-audio');
+      const compatWarning = document.getElementById('compat-warning');
+      const scheduledPicker = document.getElementById('scheduled-picker');
+      const scheduledCheckbox = document.getElementById('bottle-scheduled');
+      const scheduledInput = document.getElementById('bottle-unlock-at');
+
+      // ---- 兼容性检测 ----
+      const isLocalhost = window.location.hostname === 'localhost' ||
+                          window.location.hostname === '127.0.0.1' ||
+                          window.location.hostname === '[::1]';
+      const isHTTPS = window.location.protocol === 'https:';
+      const hasRecording = Voice.hasRecording();
+
+      if (!hasRecording || (!isLocalhost && !isHTTPS)) {
+        compatWarning.style.display = 'block';
+        recordBtn.style.display = 'none';
+        if (!hasRecording) {
+          compatWarning.textContent = '⚠️ 您的浏览器不支持录音功能，请使用 Chrome 或 Edge 浏览器';
+        }
+      }
+
+      // ★ 时间胶囊：设置日期选择器最小值
+      if (scheduledInput) {
+        const now = new Date();
+        now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+        scheduledInput.setAttribute('min', now.toISOString().slice(0, 16));
+      }
+
+      // ★ 时间胶囊：切换日期选择器
+      if (scheduledCheckbox && scheduledInput) {
+        scheduledCheckbox.addEventListener('change', () => {
+          scheduledPicker.style.display = scheduledCheckbox.checked ? 'block' : 'none';
+          if (!scheduledCheckbox.checked) {
+            scheduledInput.value = '';
+          }
+        });
+      }
+
+      // ---- 音频录制状态 ----
+      let audioBlob = null;
+      let audioDuration = 0;
+      let isRecording = false;
+      let recorderCtrl = null;  // Voice.recorder.start() 返回的控制器
+      let timerInterval = null;
+
+      // ---- 图片/视频上传状态 -- 视频上传功能新增 ----
+      let imageBlob = null;
+      let imageType = null;
+      let videoBlob = null;
+      let videoType = null;
+      const MAX_IMAGE_SIZE = 5 * 1024 * 1024;   // 5MB
+      const MAX_VIDEO_SIZE = 20 * 1024 * 1024;  // 20MB
+
+      // ★ 地理位置获取
+      let currentCity = null;
+
+      async function getCurrentCity() {
+        const noLocationCheckbox = document.getElementById('bottle-no-location');
+        if (noLocationCheckbox && noLocationCheckbox.checked) {
+          currentCity = null;
+          return;
+        }
+
+        if (!navigator.geolocation) {
+          console.log('[Geo] 浏览器不支持地理位置');
+          return;
+        }
+
+        try {
+          const position = await new Promise((resolve, reject) => {
+            navigator.geolocation.getCurrentPosition(resolve, reject, {
+              enableHighAccuracy: false,
+              timeout: 5000,
+              maximumAge: 600000,
+            });
+          });
+
+          const { latitude, longitude } = position.coords;
+          // 使用 Nominatim 免费逆向地理编码
+          try {
+            const res = await fetch(
+              `https://nominatim.openstreetmap.org/reverse?format=json&lat=${latitude}&lon=${longitude}&zoom=10&accept-language=zh`
+            );
+            const data = await res.json();
+            if (data && data.address) {
+              currentCity = data.address.city || data.address.town || data.address.county || data.address.state || null;
+            }
+          } catch (_) {
+            // 逆向地理编码失败，静默处理
+            currentCity = null;
+          }
+        } catch (_) {
+          // 用户拒绝或获取失败
+          currentCity = null;
+        }
+      }
+
+      // 页面加载时获取位置
+      getCurrentCity();
+
+      // 字数统计
+      contentEl.addEventListener('input', () => {
+        charCount.textContent = contentEl.value.length;
+      });
+
+      // ---- 录音按钮（核心交互） ----
+      recordBtn.addEventListener('click', async () => {
+        if (isRecording) {
+          await stopRecording();
+        } else {
+          await startRecording();
+        }
+      });
+
+      async function startRecording() {
+        try {
+          recorderCtrl = await Voice.recorder.start();
+          isRecording = true;
+          audioBlob = null;
+          audioPreview.classList.remove('visible');
+
+          // 更新 UI
+          recordBtn.classList.add('recording');
+          recordBtn.innerHTML = '<span class="record-dot"></span><span class="record-ripple"></span> 录音中... 点击停止';
+          recordTimer.textContent = '00:00';
+          startTimer();
+        } catch (err) {
+          showToast(err.message || '录音功能不可用', 'error');
+        }
+      }
+
+      async function stopRecording() {
+        if (!recorderCtrl) return;
+        try {
+          const result = await recorderCtrl.stop();
+          audioBlob = result.blob;
+          audioDuration = result.duration;
+          recorderCtrl = null;
+          isRecording = false;
+          stopTimer();
+
+          // 显示预览
+          showAudioPreview(audioBlob);
+          recordBtn.classList.remove('recording');
+          recordBtn.innerHTML = '<span class="record-icon">🎤</span> 重新录音';
+        } catch (err) {
+          console.error('[Record] 停止录音失败:', err);
+          isRecording = false;
+          recorderCtrl = null;
+          recordBtn.classList.remove('recording');
+          recordBtn.innerHTML = '<span class="record-icon">🎤</span> 开始录音';
+          stopTimer();
+        }
+      }
+
+      function showAudioPreview(blob) {
+        const url = URL.createObjectURL(blob);
+        if (audioPlayer.src) URL.revokeObjectURL(audioPlayer.src);
+        audioPlayer.src = url;
+        audioPreview.classList.add('visible');
+      }
+
+      // ---- 删除录音 ----
+      btnDeleteAudio.addEventListener('click', () => {
+        if (isRecording && recorderCtrl) {
+          Voice.recorder.stop();
+          isRecording = false;
+          recorderCtrl = null;
+        }
+        if (audioPlayer.src) URL.revokeObjectURL(audioPlayer.src);
+        audioPlayer.src = '';
+        audioBlob = null;
+        audioDuration = 0;
+        audioPreview.classList.remove('visible');
+        recordBtn.classList.remove('recording');
+        recordBtn.innerHTML = '<span class="record-icon">🎤</span> 开始录音';
+        recordTimer.textContent = '';
+        stopTimer();
+      });
+
+      // ---- 计时器 ----
+      function startTimer() {
+        stopTimer();
+        timerInterval = setInterval(() => {
+          if (!recorderCtrl) return;
+          const elapsed = recorderCtrl.getDuration();
+          const mins = Math.floor(elapsed / 60);
+          const secs = Math.floor(elapsed % 60);
+          recordTimer.textContent = `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+        }, 200);
+      }
+
+      function stopTimer() {
+        if (timerInterval) {
+          clearInterval(timerInterval);
+          timerInterval = null;
+        }
+      }
+
+      // ---- 图片上传逻辑 -- 视频上传功能新增 ----
+      const imageInput = document.getElementById('image-input');
+      const imageDropzone = document.getElementById('image-dropzone');
+      const imagePreview = document.getElementById('image-preview');
+      const imagePreviewImg = document.getElementById('image-preview-img');
+      const btnDeleteImage = document.getElementById('btn-delete-image');
+
+      imageDropzone.addEventListener('click', () => imageInput.click());
+      imageInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) handleImageFile(e.target.files[0]);
+      });
+
+      // 拖拽上传
+      imageDropzone.addEventListener('dragover', (e) => { e.preventDefault(); imageDropzone.classList.add('drag-over'); });
+      imageDropzone.addEventListener('dragleave', () => imageDropzone.classList.remove('drag-over'));
+      imageDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        imageDropzone.classList.remove('drag-over');
+        if (e.dataTransfer.files[0]) handleImageFile(e.dataTransfer.files[0]);
+      });
+
+      function handleImageFile(file) {
+        if (!file.type.startsWith('image/')) { showToast('请选择图片文件', 'error'); return; }
+        if (file.size > MAX_IMAGE_SIZE) { showToast('图片过大，请选择 5MB 以内的文件', 'error'); return; }
+        imageBlob = file;
+        imageType = file.type;
+        // 清理旧 URL
+        if (imagePreviewImg.src) URL.revokeObjectURL(imagePreviewImg.src);
+        imagePreviewImg.src = URL.createObjectURL(file);
+        imageDropzone.style.display = 'none';
+        imagePreview.style.display = 'block';
+      }
+
+      btnDeleteImage.addEventListener('click', () => {
+        if (imagePreviewImg.src) URL.revokeObjectURL(imagePreviewImg.src);
+        imagePreviewImg.src = '';
+        imageBlob = null;
+        imageType = null;
+        imagePreview.style.display = 'none';
+        imageDropzone.style.display = 'flex';
+        imageInput.value = '';
+      });
+
+      // ---- 视频上传逻辑 -- 视频上传功能新增 ----
+      const videoInput = document.getElementById('video-input');
+      const videoDropzone = document.getElementById('video-dropzone');
+      const videoPreview = document.getElementById('video-preview');
+      const videoPlayer = document.getElementById('video-preview-player');
+      const btnDeleteVideo = document.getElementById('btn-delete-video');
+
+      videoDropzone.addEventListener('click', () => videoInput.click());
+      videoInput.addEventListener('change', (e) => {
+        if (e.target.files[0]) handleVideoFile(e.target.files[0]);
+      });
+
+      // 拖拽上传
+      videoDropzone.addEventListener('dragover', (e) => { e.preventDefault(); videoDropzone.classList.add('drag-over'); });
+      videoDropzone.addEventListener('dragleave', () => videoDropzone.classList.remove('drag-over'));
+      videoDropzone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        videoDropzone.classList.remove('drag-over');
+        if (e.dataTransfer.files[0]) handleVideoFile(e.dataTransfer.files[0]);
+      });
+
+      function handleVideoFile(file) {
+        if (!file.type.startsWith('video/')) { showToast('请选择视频文件', 'error'); return; }
+        if (file.size > MAX_VIDEO_SIZE) {
+          showToast('视频过大，请压缩后上传（最大 20MB）', 'error');
+          return;
+        }
+        videoBlob = file;
+        videoType = file.type;
+        // 清理旧 URL
+        if (videoPlayer.src) URL.revokeObjectURL(videoPlayer.src);
+        videoPlayer.src = URL.createObjectURL(file);
+        videoDropzone.style.display = 'none';
+        videoPreview.style.display = 'block';
+      }
+
+      btnDeleteVideo.addEventListener('click', () => {
+        if (videoPlayer.src) URL.revokeObjectURL(videoPlayer.src);
+        videoPlayer.src = '';
+        videoBlob = null;
+        videoType = null;
+        videoPreview.style.display = 'none';
+        videoDropzone.style.display = 'flex';
+        videoInput.value = '';
+      });
+
+      // ---- AI 诗歌生成 ----
+      let poemGenerated = false;
+      let poemContent = '';
+      let poemKeywords = '';
+
+      const aiPoemBtn = document.getElementById('ai-poem-btn');
+      const poemInputArea = document.getElementById('poem-input-area');
+      const poemKeywordsInput = document.getElementById('poem-keywords');
+      const poemGenerateBtn = document.getElementById('poem-generate-btn');
+      const poemResult = document.getElementById('poem-result');
+      const poemText = document.getElementById('poem-text');
+      const poemLoading = document.getElementById('poem-loading');
+      const poemUseBtn = document.getElementById('poem-use-btn');
+      const poemRegenerateBtn = document.getElementById('poem-regenerate-btn');
+
+      if (aiPoemBtn) {
+        aiPoemBtn.addEventListener('click', () => {
+          poemInputArea.style.display = poemInputArea.style.display === 'none' ? 'block' : 'none';
+        });
+      }
+
+      if (poemGenerateBtn) {
+        poemGenerateBtn.addEventListener('click', async () => {
+          const keywords = poemKeywordsInput.value.trim();
+          if (!keywords) { showToast('请输入关键词'); return; }
+          poemLoading.style.display = 'block';
+          poemResult.style.display = 'none';
+          poemGenerateBtn.disabled = true;
+          try {
+            const result = await DB.generatePoem(keywords);
+            if (result.success) {
+              poemContent = result.data.poem;
+              poemKeywords = result.data.keywords;
+              poemText.textContent = poemContent;
+              poemResult.style.display = 'block';
+              poemGenerated = true;
+            } else {
+              showToast(result.error || '生成失败');
+            }
+          } catch (_) { showToast('生成失败'); }
+          poemLoading.style.display = 'none';
+          poemGenerateBtn.disabled = false;
+        });
+      }
+
+      if (poemUseBtn) {
+        poemUseBtn.addEventListener('click', () => {
+          contentEl.value = poemContent;
+          document.getElementById('bottle-type').value = 'poem';
+          poemGenerated = true;
+          showToast('诗歌已填入');
+        });
+      }
+
+      if (poemRegenerateBtn) {
+        poemRegenerateBtn.addEventListener('click', () => poemGenerateBtn.click());
+      }
+
+      // ---- 表单提交 ----
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const content = contentEl.value.trim();
+        const type = document.getElementById('bottle-type').value;
+        const isPublic = document.getElementById('bottle-public').checked;
+        const isAnonymous = document.getElementById('bottle-anonymous').checked;  // ★ 匿名标记
+        const unlockAt = (scheduledCheckbox && scheduledCheckbox.checked && scheduledInput && scheduledInput.value) 
+          ? new Date(scheduledInput.value).toISOString() 
+          : null;  // ★ 时间胶囊
+
+        // 文字和语音至少有一个
+        if (!content && !audioBlob) {
+          showToast('请输入文字摘要或录制语音留言', 'error');
+          return;
+        }
+
+        const user = Auth.getUser();
+        const authorUsername = user?.uid;
+        const authorNickname = user?.nickname || '匿名';
+
+        setFormDisabled(true);
+        submitBtn.textContent = '投递中...';
+        showLoadingOverlay();
+
+        const visibleToFriends = document.getElementById('bottle-friends-only')?.checked || false;
+        const isImperfect = document.getElementById('bottle-imperfect')?.checked || false;
+        const isPoem = poemGenerated || document.getElementById('bottle-type').value === 'poem';
+        const poemKeywordsVal = poemKeywords || '';
+        const poemParentId = null; // 首页创建时不续写
+        const recyclable = document.getElementById('bottle-recyclable')?.checked || false;
+
+        // ★ 声音地图：提取波形数据
+        let waveformData = null;
+        if (audioBlob) {
+          try {
+            waveformData = await Voice.waveformExtractor.extractWaveform(audioBlob);
+          } catch (_) { /* 静默降级 */ }
+        }
+
+        try {
+          const result = await DB.createMessage(
+            authorUsername, authorNickname, content, type, isPublic, audioBlob, audioDuration,
+            imageBlob, imageType, videoBlob, videoType, isAnonymous, unlockAt,
+            null, null, currentCity, visibleToFriends, isImperfect, waveformData,
+            isPoem, poemKeywordsVal, poemParentId, recyclable
+          );
+
+          if (result.success) {
+            showToast('瓶子已投递！它正在落入星海...', 'success');
+            const newMessageId = result.data?.id;
+            // 确定 bottleType：视频 > 语音 > 图片 > 文本 -- 视频上传功能新增
+            let newMessageType = 'text';
+            if (videoBlob) newMessageType = 'video';
+            else if (audioBlob) newMessageType = 'voice';
+            else if (imageBlob) newMessageType = 'image';
+            setTimeout(() => {
+              window.location.href = 'index.html?newMessageId=' + encodeURIComponent(newMessageId) +
+                '&newMessageType=' + newMessageType;
+            }, 1500);
+          } else {
+            hideLoadingOverlay();
+            showToast(result.error || '投递失败，请稍后再试', 'error');
+            setFormDisabled(false);
+            submitBtn.textContent = '投递瓶子';
+          }
+        } catch (err) {
+          hideLoadingOverlay();
+          showToast('网络错误，请稍后再试', 'error');
+          setFormDisabled(false);
+          submitBtn.textContent = '投递瓶子';
+        }
+      });
+
+      function setFormDisabled(disabled) {
+        contentEl.disabled = disabled;
+        document.getElementById('bottle-type').disabled = disabled;
+        document.getElementById('bottle-public').disabled = disabled;
+        document.getElementById('bottle-anonymous').disabled = disabled;
+        if (scheduledCheckbox) scheduledCheckbox.disabled = disabled;
+        if (scheduledInput) scheduledInput.disabled = disabled;
+        const noLocationCheckbox = document.getElementById('bottle-no-location');
+        if (noLocationCheckbox) noLocationCheckbox.disabled = disabled;
+        const friendsOnlyCheckbox = document.getElementById('bottle-friends-only');
+        if (friendsOnlyCheckbox) friendsOnlyCheckbox.disabled = disabled;
+        const imperfectCheckbox = document.getElementById('bottle-imperfect');
+        if (imperfectCheckbox) imperfectCheckbox.disabled = disabled;
+        if (aiPoemBtn) aiPoemBtn.disabled = disabled;
+        if (poemGenerateBtn) poemGenerateBtn.disabled = disabled;
+        const recyclableCheckbox = document.getElementById('bottle-recyclable');
+        if (recyclableCheckbox) recyclableCheckbox.disabled = disabled;
+        recordBtn.disabled = disabled;
+        submitBtn.disabled = disabled;
+      }
+
+      // 页面卸载时释放所有 URL
+      window.addEventListener('beforeunload', () => {
+        if (audioPlayer.src) URL.revokeObjectURL(audioPlayer.src);
+        if (imagePreviewImg.src) URL.revokeObjectURL(imagePreviewImg.src);
+        if (videoPlayer.src) URL.revokeObjectURL(videoPlayer.src);
+      });
+    });
+  </script>
+</body>
+</html>

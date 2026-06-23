@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="我的瓶子列表 - 漂流瓶留言空间">
+  <meta name="theme-color" content="#0a1628">
+  <title>我的瓶子 - 漂流瓶留言空间</title>
+  <!-- UI优化：添加页面过渡动画 -->
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pageFadeOut {
+      from { opacity: 1; }
+      to   { opacity: 0; }
+    }
+    .content-overlay > .my-bottles-scroll {
+      animation: pageFadeIn 0.4s ease-out;
+    }
+  </style>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <!-- 3D 场景容器 -->
+  <div id="three-container"></div>
+
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <!-- 主内容区域 -->
+  <div class="content-overlay" style="overflow: hidden;">
+    <div class="my-bottles-scroll" style="max-width: 680px; width: 100%;">
+
+      <!-- 页面标题 -->
+      <div style="display:flex; align-items:center; gap:10px; margin-bottom: 24px;">
+        <h2 style="color:#d0e4f0; font-size:1.5rem; margin:0;">我的漂流瓶</h2>
+        <span id="msg-count" style="font-size:0.85rem; color:#607888;"></span>
+      </div>
+
+      <!-- ★ Tab 切换 -->
+      <div style="display:flex; gap: 12px; margin-bottom: 20px; flex-wrap:wrap;">
+        <button class="tab-btn active" id="tab-my-bottles">我的瓶子</button>
+        <button class="tab-btn" id="tab-favorites">⭐ 我的海滩</button>
+        <button class="tab-btn" data-tab="recycled">♻️ 回收站</button>
+      </div>
+
+      <!-- 加载状态 -->
+      <div class="detail-loading" id="loading-state">
+        <div class="spinner"></div>
+        <p>正在收集你的漂流瓶...</p>
+      </div>
+
+      <!-- 瓶子列表 -->
+      <div class="bottle-grid" id="my-bottle-list" style="display:none;"></div>
+
+      <!-- 空状态 -->
+      <div class="empty-state" id="empty-state" style="display:none;">
+        <div class="empty-icon">🫙</div>
+        <p>你还没有投递过漂流瓶</p>
+        <a href="create.html" class="btn btn-primary">写下第一个瓶子</a>
+      </div>
+
+      <!-- ★ 收藏列表 -->
+      <div id="favorites-list" style="display:none;">
+        <div class="bottle-grid" id="favorites-message-list" style="display:none;"></div>
+        <div class="empty-state" id="favorites-empty" style="display:none;">
+          <div class="empty-icon">🏖️</div>
+          <p>还没有收藏任何瓶子，去海边看看吧</p>
+        </div>
+      </div>
+
+      <!-- ★ 回收站列表 -->
+      <div id="recycled-list" style="display:none;">
+        <div class="bottle-grid" id="recycled-message-list" style="display:none;"></div>
+        <div class="empty-state" id="recycled-empty" style="display:none;">
+          <div class="empty-icon">♻️</div>
+          <p>回收站是空的</p>
+        </div>
+      </div>
+
+      <!-- ★ 皮肤设置 -->
+      <div class="skin-settings" id="skin-settings" style="display:none;">
+        <h3 class="section-title">🎨 瓶子皮肤</h3>
+        <div class="skin-grid" id="skin-grid">
+          <div class="text-muted" style="grid-column:1/-1;text-align:center;">加载中...</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- 项目 JS：本地存储（localStorage），无需任何后端服务 -->
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <!-- 页面交互逻辑 -->
+  <script>
+    // ★ 倒计时定时器（全局作用域，供 beforeunload 清理）
+    let countdownTimer = null;
+
+    document.addEventListener('DOMContentLoaded', () => {
+      // 认证守卫：未登录跳转
+      try { Auth.initAuthGuard(); } catch (_) { return; }
+      const loadingState = document.getElementById('loading-state');
+      const listEl = document.getElementById('my-bottle-list');
+      const emptyState = document.getElementById('empty-state');
+      const msgCount = document.getElementById('msg-count');
+
+      // 从 Auth 获取当前用户
+      const user = Auth.getUser();
+      if (!user || !user.uid) {
+        loadingState.innerHTML = '<p class="text-muted">无法获取用户信息，请重新登录</p>';
+        return;
+      }
+
+      const userId = user.uid;
+
+      // 加载用户留言
+      loadUserMessages();
+
+      async function loadUserMessages() {
+        // 先显示骨架屏
+        renderSkeletonCards('my-bottle-list', 3);
+
+        try {
+          const result = await DB.getUserMessages(userId);
+
+          loadingState.style.display = 'none';
+
+          if (!result.success) {
+            listEl.style.display = 'block';
+            listEl.innerHTML = '<p class="text-muted text-center" style="grid-column:1/-1;">加载失败，请稍后重试</p>';
+            return;
+          }
+
+          const messages = result.data || [];
+
+          if (messages.length === 0) {
+            emptyState.style.display = 'block';
+            return;
+          }
+
+          msgCount.textContent = `共 ${messages.length} 个瓶子`;
+          listEl.style.display = 'grid';
+          listEl.innerHTML = messages.map(msg => renderCard(msg)).join('');
+
+          // 绑定删除按钮事件
+          listEl.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const messageId = btn.dataset.id;
+              handleDelete(messageId);
+            });
+          });
+        } catch (err) {
+          loadingState.innerHTML = '<p class="text-muted">加载失败</p>';
+        }
+      }
+
+      /**
+       * 渲染单张卡片
+       */
+      function renderCard(msg, isFavorite = false) {
+        const snippet = (msg.content || '').slice(0, 100);
+        const hasReplies = msg.replyCount > 0;
+        const hasAudio = !!msg.audioBlob;
+        const typeLabel = getTypeLabel(msg.type || 'share');
+        const typeClass = getTypeClass(typeLabel);
+
+        const unlockAt = msg.unlockAt || msg.unlock_at;
+        let capsuleBadge = '';
+        if (unlockAt) {
+          const unlockDate = new Date(unlockAt);
+          const now = new Date();
+          if (unlockDate > now) {
+            capsuleBadge = `<span class="time-capsule-badge" data-unlock-at="${unlockAt}">
+              ⏳ 解锁倒计时：<span class="countdown"></span>
+            </span>`;
+          }
+        }
+
+        const favBadge = isFavorite ? '<span class="favorite-badge">❤️</span>' : '';
+        const favClass = isFavorite ? ' favorite-card' : '';
+
+        return `
+          <div class="bottle-card my-bottle-card${favClass}"
+               onclick="window.location.href='detail.html?messageId=${msg.id}'">
+            <!-- UI优化：删除按钮添加 btn-icon 类 -->
+            <button class="delete-btn btn-icon" data-id="${msg.id}" title="删除这个瓶子">&#x2715;</button>
+            ${favBadge}
+
+            <span class="type-badge ${typeClass}">${typeLabel}</span>
+            ${hasAudio ? '<span class="voice-badge" style="margin-left:6px;">🎵 语音' + (msg.duration ? ' ' + formatDuration(msg.duration) : '') + '</span>' : ''}
+
+            <div class="content-snippet" style="margin-top:10px;">
+              ${snippet ? escapeHtml(snippet) + (msg.content.length > 100 ? '...' : '') : (hasAudio ? '<span style="color:#607888; font-style:italic;">纯语音留言</span>' : '')}
+            </div>
+
+            ${capsuleBadge ? `<div style="margin-top:8px;">${capsuleBadge}</div>` : ''}
+
+            <div class="card-footer">
+              <span style="font-size:0.8rem; color:#607888;">${formatDate(msg.createdAt)}</span>
+              <span style="font-size:0.85rem; color:#7cb8d4;">
+                ${hasReplies
+                  ? '<span class="reply-dot"></span>'
+                  : '<span class="reply-dot inactive"></span>'}
+                ${msg.replyCount || 0} 条回复
+              </span>
+            </div>
+          </div>
+        `;
+      }
+
+      /**
+       * 删除留言
+       */
+      async function handleDelete(messageId) {
+        if (!confirm('确定要删除这个漂流瓶吗？\n\n删除后留言和所有回复都将被永久移除。')) {
+          return;
+        }
+
+        try {
+          const result = await DB.deleteMessage(messageId);
+
+          if (result.success) {
+            showToast('瓶子已删除', 'success');
+            // 重新加载列表
+            loadUserMessages();
+          } else {
+            showToast(result.error || '删除失败', 'error');
+          }
+        } catch (err) {
+          showToast('网络错误，请稍后再试', 'error');
+        }
+      }
+
+      function getTypeLabel(type) {
+        const map = { share: '生活分享', question: '疑难问题', mood: '心情说说' };
+        return map[type] || '生活分享';
+      }
+
+      function getTypeClass(type) {
+        const map = { 'share': 'share', '生活分享': 'share', 'question': 'question', '疑难问题': 'question', 'mood': 'mood', '心情说说': 'mood' };
+        return map[type] || 'share';
+      }
+
+      // ★ Tab 切换
+      const tabMyBottles = document.getElementById('tab-my-bottles');
+      const tabFavorites = document.getElementById('tab-favorites');
+      const tabRecycled = document.querySelector('[data-tab="recycled"]');
+      const myBottlesList = document.getElementById('my-bottle-list');
+      const favoritesList = document.getElementById('favorites-list');
+      const recycledList = document.getElementById('recycled-list');
+
+      function switchTab(tab) {
+        tabMyBottles.classList.remove('active');
+        tabFavorites.classList.remove('active');
+        if (tabRecycled) tabRecycled.classList.remove('active');
+        myBottlesList.style.display = 'none';
+        favoritesList.style.display = 'none';
+        if (recycledList) recycledList.style.display = 'none';
+        emptyState.style.display = 'none';
+        loadingState.style.display = 'none';
+
+        if (tab === 'favorites') {
+          tabFavorites.classList.add('active');
+          favoritesList.style.display = 'block';
+          loadFavorites();
+        } else if (tab === 'recycled') {
+          if (tabRecycled) tabRecycled.classList.add('active');
+          if (recycledList) recycledList.style.display = 'block';
+          loadRecycled();
+        } else {
+          tabMyBottles.classList.add('active');
+          myBottlesList.style.display = 'grid';
+        }
+      }
+
+      tabMyBottles.addEventListener('click', () => switchTab('my'));
+      tabFavorites.addEventListener('click', () => switchTab('favorites'));
+      tabRecycled?.addEventListener('click', () => switchTab('recycled'));
+
+      // ★ 加载收藏列表
+      async function loadFavorites() {
+        const container = document.getElementById('favorites-message-list');
+        const emptyHint = document.getElementById('favorites-empty');
+        if (!container) return;
+
+        container.style.display = 'none';
+        const favLoading = document.getElementById('favorites-loading');
+        if (favLoading) favLoading.style.display = 'block';
+
+        try {
+          const result = await DB.getFavorites();
+          if (favLoading) favLoading.style.display = 'none';
+
+          if (!result.success) {
+            container.style.display = 'block';
+            container.innerHTML = '<p class="text-muted text-center" style="grid-column:1/-1;">加载失败</p>';
+            return;
+          }
+          const favorites = result.data || [];
+          if (favorites.length === 0) {
+            container.innerHTML = '';
+            container.style.display = 'none';
+            emptyHint.style.display = 'block';
+            return;
+          }
+          emptyHint.style.display = 'none';
+          container.style.display = 'grid';
+          container.innerHTML = favorites.map(msg => renderCard(msg, true)).join('');
+
+          // 绑定删除按钮事件（收藏列表中也可删除自己的瓶子）
+          container.querySelectorAll('.delete-btn').forEach(btn => {
+            btn.addEventListener('click', (e) => {
+              e.stopPropagation();
+              const messageId = btn.dataset.id;
+              handleDelete(messageId);
+            });
+          });
+        } catch (_) {
+          if (favLoading) favLoading.style.display = 'none';
+          container.style.display = 'block';
+          container.innerHTML = '<p class="text-muted text-center" style="grid-column:1/-1;">加载失败</p>';
+        }
+      }
+
+      // ★ 加载回收站列表
+      async function loadRecycled() {
+        const container = document.getElementById('recycled-message-list');
+        const emptyHint = document.getElementById('recycled-empty');
+        if (!container) return;
+
+        container.style.display = 'none';
+        emptyHint.style.display = 'none';
+
+        try {
+          const result = await DB.getRecycledMessages();
+          if (!result.success) {
+            container.style.display = 'block';
+            container.innerHTML = '<p class="text-muted text-center" style="grid-column:1/-1;">加载失败</p>';
+            return;
+          }
+          const messages = result.data || [];
+          if (messages.length === 0) {
+            container.innerHTML = '';
+            container.style.display = 'none';
+            emptyHint.style.display = 'block';
+            return;
+          }
+          emptyHint.style.display = 'none';
+          container.style.display = 'grid';
+          container.innerHTML = messages.map(msg => renderCard(msg)).join('');
+        } catch (_) {
+          container.style.display = 'block';
+          container.innerHTML = '<p class="text-muted text-center" style="grid-column:1/-1;">加载失败</p>';
+        }
+      }
+
+      // ★ 倒计时更新
+      function startCountdownTimer() {
+        if (countdownTimer) clearInterval(countdownTimer);
+        countdownTimer = setInterval(() => {
+          document.querySelectorAll('.time-capsule-badge[data-unlock-at]').forEach(badge => {
+            const unlockAt = new Date(badge.getAttribute('data-unlock-at'));
+            const now = new Date();
+            const diff = unlockAt - now;
+            if (diff <= 0) {
+              badge.innerHTML = '⏰ 已解锁';
+              return;
+            }
+            const days = Math.floor(diff / 86400000);
+            const hours = Math.floor((diff % 86400000) / 3600000);
+            const minutes = Math.floor((diff % 3600000) / 60000);
+            const seconds = Math.floor((diff % 60000) / 1000);
+            const countdownEl = badge.querySelector('.countdown');
+            if (countdownEl) {
+              countdownEl.textContent = `${days}天 ${hours}时 ${minutes}分 ${seconds}秒`;
+            }
+          });
+        }, 1000);
+      }
+
+      // 页面加载完成后启动倒计时
+      startCountdownTimer();
+    });
+
+    // ★ 页面关闭清理
+    window.addEventListener('beforeunload', () => {
+      if (countdownTimer) clearInterval(countdownTimer);
+    });
+
+    // ★ 加载皮肤
+    if (Auth.isLoggedIn()) {
+      loadSkins();
+    }
+
+    async function loadSkins() {
+      const container = document.getElementById('skin-settings');
+      const grid = document.getElementById('skin-grid');
+      if (!container || !grid) return;
+      container.style.display = 'block';
+
+      try {
+        const result = await DB.getSkins();
+        if (!result.success) {
+          grid.innerHTML = '<div class="text-muted" style="grid-column:1/-1;">加载失败</div>';
+          return;
+        }
+        const { skins, points } = result.data;
+        grid.innerHTML = skins.map(s => `
+          <div class="skin-card ${s.active ? 'active' : ''} ${s.owned ? 'owned' : 'locked'}">
+            <div class="skin-icon">${s.icon}</div>
+            <div class="skin-name">${s.name}</div>
+            <div class="skin-desc">${s.desc}</div>
+            <div class="skin-price">${s.owned ? (s.active ? '使用中' : '已拥有') : `${s.price} 积分`}</div>
+            <div class="skin-actions">
+              ${s.active ? '<span class="skin-active-label">当前</span>' :
+                s.owned ? `<button class="btn btn-sm btn-primary" onclick="window._switchSkin('${s.key}')">使用</button>` :
+                `<button class="btn btn-sm btn-primary" onclick="window._redeemSkin('${s.key}')">兑换 (${s.price})</button>`
+              }
+            </div>
+          </div>
+        `).join('');
+        // 更新积分显示
+        const pointsEl = document.getElementById('user-points');
+        if (pointsEl) pointsEl.textContent = points;
+      } catch (_) {
+        grid.innerHTML = '<div class="text-muted" style="grid-column:1/-1;">加载失败</div>';
+      }
+    }
+
+    window._redeemSkin = async (skinKey) => {
+      if (!confirm('确定要兑换该皮肤吗？')) return;
+      const result = await DB.redeemSkin(skinKey);
+      if (result.success) {
+        showToast('兑换成功！');
+        loadSkins();
+      } else {
+        showToast(result.error || '兑换失败');
+      }
+    };
+
+    window._switchSkin = async (skinKey) => {
+      const result = await DB.switchSkin(skinKey);
+      if (result.success) {
+        showToast('皮肤已切换');
+        loadSkins();
+      } else {
+        showToast(result.error || '切换失败');
+      }
+    };
+  </script>
+</body>
+</html>

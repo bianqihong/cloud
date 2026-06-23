@@ -1,0 +1,1014 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="留言详情与回复 - 漂流瓶留言空间">
+  <meta name="theme-color" content="#0a1628">
+  <title>留言详情 - 漂流瓶留言空间</title>
+  <link rel="stylesheet" href="assets/css/style.css">
+  <!-- UI优化：页面过渡动画 -->
+  <style>
+    @keyframes pageFadeIn {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes pageFadeOut {
+      from { opacity: 1; }
+      to { opacity: 0; }
+    }
+    body {
+      animation: pageFadeIn 0.4s ease-out;
+    }
+  </style>
+</head>
+<body>
+  <!-- 3D 场景容器 -->
+  <div id="three-container"></div>
+
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <!-- 主内容区域 -->
+  <div class="content-overlay" style="overflow: hidden;">
+    <div class="detail-container detail-scroll-container">
+
+      <!-- 返回按钮 -->
+      <div class="detail-back-row">
+        <a href="javascript:history.back()" class="btn btn-secondary btn-icon">&larr; 返回</a><!-- UI优化：返回按钮添加图标样式 -->
+      </div>
+
+      <!-- 加载状态 -->
+      <div class="detail-loading" id="loading-state">
+        <div class="spinner"></div>
+        <p>正在捞起漂流瓶...</p>
+      </div>
+
+      <!-- 瓶子详情（骨架屏占位） -->
+      <div class="detail-message" id="detail-message" style="display:none;"></div>
+
+      <!-- ★ 故事段落展示区域 -->
+      <div id="story-segments-section" style="display:none; margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--glass-border);">
+        <h3 class="story-section-title">
+          <span>📖 故事接力</span>
+          <span id="story-progress" style="font-size:0.8rem; color:var(--color-muted-star);"></span>
+        </h3>
+        <div id="story-segments-list" class="story-segments-list"></div>
+        <div id="story-continue-area" style="display:none; margin-top: 16px;">
+          <textarea id="story-continue-input" placeholder="续写一段话，继续这个故事..." 
+                    maxlength="500" rows="3" class="reply-input-row" style="width:100%;"></textarea>
+          <div style="display:flex; gap:8px; margin-top:8px; justify-content:flex-end;">
+            <button id="story-continue-btn" class="btn btn-primary btn-icon">✍️ 续写故事</button>
+            <button id="story-complete-btn" class="btn btn-secondary btn-icon" style="display:none;">🏁 完成故事</button>
+          </div>
+        </div>
+        <div id="story-completed-banner" style="display:none; text-align:center; padding: 16px; 
+             background: rgba(232, 180, 124, 0.1); border-radius: 12px; margin-top: 12px;">
+          <span style="font-size:1.2rem;">🎉</span>
+          <p style="color: var(--color-accent); margin: 4px 0;">这个故事已经完成啦！</p>
+          <button id="story-poster-btn" class="btn btn-primary btn-icon">🖼️ 生成故事海报</button>
+        </div>
+      </div>
+
+      <!-- 回复区域 -->
+      <div id="reply-section" style="display:none;">
+        <!-- 回复表单（仅登录用户可见） -->
+        <div class="reply-form-card" id="reply-form-card">
+          <h3>写下你的回复</h3>
+          <div class="reply-input-row">
+            <textarea
+              id="reply-input"
+              placeholder="写下你的想法，温暖一颗漂流的心..."
+              maxlength="500"
+              rows="2"
+            ></textarea>
+            <button id="reply-submit-btn" class="btn btn-primary btn-icon">发送</button>
+          </div>
+        </div>
+
+        <!-- ★ 反向漂流按钮 -->
+        <div class="recycle-actions" id="recycle-actions" style="display:none; margin-top:16px; padding:16px; border-radius:14px; background:rgba(100,200,180,0.06); border:1px solid rgba(100,200,180,0.15);">
+          <p style="color:#8899aa; font-size:0.85rem; margin-bottom:10px;">♻️ 这个瓶子支持回收，你可以：</p>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn btn-secondary btn-sm" id="return-bottle-btn">🌊 放回海里</button>
+            <button class="btn btn-secondary btn-sm" id="collect-bottle-btn">💎 永久珍藏</button>
+          </div>
+        </div>
+
+        <!-- 未登录提示 -->
+        <div class="login-prompt" id="login-prompt" style="display:none;">
+          <p>登录后即可回复这条留言</p>
+          <a href="login.html" class="btn btn-primary">去登录</a>
+        </div>
+
+        <!-- 回复标题 -->
+        <h3 class="reply-section-title">
+          <span class="reply-count-badge" id="reply-count-badge">💬 0 条回复</span>
+        </h3>
+
+        <!-- 回复列表 -->
+        <div class="reply-list" id="reply-list">
+          <p class="text-muted text-center">暂无回复</p>
+        </div>
+      </div>
+
+      <!-- ★ 旅程时间线 -->
+      <div id="journey-section" style="display:none;">
+        <div class="journey-section">
+          <h3 class="journey-section-title">
+            <span>🗺️ 漂流旅程</span>
+          </h3>
+          <div class="journey-timeline" id="journey-timeline">
+            <div class="journey-loading">
+              <div class="spinner"></div>
+              <p>加载旅程记录...</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- 项目 JS：本地存储（localStorage），无需任何后端服务 -->
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/voice.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <!-- 页面交互逻辑 -->
+  <script>
+    document.addEventListener('DOMContentLoaded', () => {
+      // ---- 获取 URL 参数 ----
+      const urlParams = new URLSearchParams(window.location.search);
+      const messageId = urlParams.get('messageId') || urlParams.get('id');
+
+      // ---- DOM 引用 ----
+      const loadingState = document.getElementById('loading-state');
+      const detailMessage = document.getElementById('detail-message');
+      const replySection = document.getElementById('reply-section');
+      const replyFormCard = document.getElementById('reply-form-card');
+      const loginPrompt = document.getElementById('login-prompt');
+      const replyInput = document.getElementById('reply-input');
+      const replySubmitBtn = document.getElementById('reply-submit-btn');
+      const replyList = document.getElementById('reply-list');
+      const replyCountBadge = document.getElementById('reply-count-badge');
+
+      // ---- 检查登录状态 ----
+      const user = Auth.getUser();
+      const isLoggedIn = !!user;
+      let currentMsg = null;  // 存储当前加载的瓶子数据，供反向漂流和续写诗歌使用
+
+      if (isLoggedIn) {
+        replyFormCard.style.display = 'block';
+        loginPrompt.style.display = 'none';
+      } else {
+        replyFormCard.style.display = 'none';
+        loginPrompt.style.display = 'block';
+      }
+
+      // ★ 收藏按钮
+      let isFavorited = false;
+
+      async function checkFavoriteStatus() {
+        if (!isLoggedIn || !messageId) return;
+        try {
+          const result = await DB.getFavoriteStatus(messageId);
+          if (result.success && result.data) {
+            isFavorited = result.data.favorited;
+            updateFavoriteUI();
+          }
+        } catch (_) {}
+      }
+
+      function updateFavoriteUI() {
+        const btnFavorite = document.getElementById('btn-favorite');
+        const favoriteIcon = document.getElementById('favorite-icon');
+        if (!btnFavorite || !favoriteIcon) return;
+        if (isFavorited) {
+          favoriteIcon.textContent = '❤️';
+          btnFavorite.classList.add('favorited');
+        } else {
+          favoriteIcon.textContent = '🤍';
+          btnFavorite.classList.remove('favorited');
+        }
+      }
+
+      // 收藏按钮点击事件（事件委托，因为按钮是动态创建的）
+      document.addEventListener('click', async (e) => {
+        const favBtn = e.target.closest('#btn-favorite');
+        if (!favBtn) return;
+        if (!isLoggedIn) {
+          showToast('请先登录');
+          return;
+        }
+        try {
+          if (isFavorited) {
+            const result = await DB.removeFavorite(messageId);
+            if (result.success) {
+              isFavorited = false;
+              updateFavoriteUI();
+              showToast('已取消收藏');
+            }
+          } else {
+            const result = await DB.addFavorite(messageId);
+            if (result.success) {
+              isFavorited = true;
+              updateFavoriteUI();
+              showToast('已收藏');
+            }
+          }
+        } catch (_) {
+          showToast('操作失败');
+        }
+      });
+
+      // ★ 声纹涟漪：音频播放可视化
+      let rippleAnimId = null;
+      let rippleDisconnect = null;
+
+      function startVoiceRipple() {
+        const audioEl = document.getElementById('detail-audio');
+        const canvas = document.getElementById('voice-ripple-canvas');
+        if (!audioEl || !canvas || !Voice.visualizer) return;
+
+        const viz = Voice.visualizer.attachToAudio(audioEl);
+        if (!viz) return;
+        rippleDisconnect = viz.disconnect;
+
+        canvas.style.display = 'block';
+        const ctx = canvas.getContext('2d');
+        const width = canvas.width;
+        const height = canvas.height;
+        const bufferLength = viz.analyser.frequencyBinCount;
+        const dataArray = new Uint8Array(bufferLength);
+
+        function draw() {
+          rippleAnimId = requestAnimationFrame(draw);
+          viz.analyser.getByteFrequencyData(dataArray);
+
+          ctx.clearRect(0, 0, width, height);
+
+          const gradient = ctx.createLinearGradient(0, 0, width, 0);
+          gradient.addColorStop(0, '#e8b47c');
+          gradient.addColorStop(0.5, '#f0c890');
+          gradient.addColorStop(1, '#e8b47c');
+
+          const barWidth = (width / bufferLength) * 2.5;
+          let x = 0;
+          for (let i = 0; i < bufferLength; i++) {
+            const barHeight = (dataArray[i] / 255) * height;
+            ctx.fillStyle = gradient;
+            ctx.fillRect(x, height - barHeight, barWidth - 1, barHeight);
+            x += barWidth;
+          }
+        }
+
+        draw();
+
+        audioEl.addEventListener('pause', stopVoiceRipple);
+        audioEl.addEventListener('ended', stopVoiceRipple);
+        audioEl.addEventListener('play', () => {
+          if (!rippleAnimId) draw();
+        });
+      }
+
+      function stopVoiceRipple() {
+        if (rippleAnimId) {
+          cancelAnimationFrame(rippleAnimId);
+          rippleAnimId = null;
+        }
+        if (rippleDisconnect) {
+          rippleDisconnect();
+          rippleDisconnect = null;
+        }
+      }
+
+      // ---- 无 messageId 时显示错误 ----
+      if (!messageId) {
+        loadingState.innerHTML = '<p class="text-muted">未找到瓶子 ID，请从首页选择一个瓶子</p>';
+        return;
+      }
+
+      // ---- 加载数据 ----
+      loadMessageDetail();
+      loadReplies();
+      loadJourneyLogs();  // ★ 加载旅程日志
+
+      // 动作类型图标映射
+      const ACTION_ICONS = {
+        'created': '🏺',
+        'picked': '👋',
+        'replied': '💬',
+        'returned': '🌊',
+      };
+      const ACTION_LABELS = {
+        'created': '投递了瓶子',
+        'picked': '捞起了瓶子',
+        'replied': '回复了留言',
+        'returned': '扔回了大海',
+      };
+
+      // ========================================
+      // ★ 加载旅程日志
+      // ========================================
+      async function loadJourneyLogs() {
+        const journeySection = document.getElementById('journey-section');
+        const journeyTimeline = document.getElementById('journey-timeline');
+        if (!journeySection || !journeyTimeline) return;
+
+        try {
+          const result = await DB.getJourneyLogs(messageId);
+          if (!result.success) {
+            journeyTimeline.innerHTML = '<p class="text-muted text-center">旅程日志加载失败</p>';
+            journeySection.style.display = 'block';
+            return;
+          }
+
+          const logs = result.data || [];
+          if (logs.length === 0) {
+            journeyTimeline.innerHTML = `
+              <div class="journey-empty">
+                <span class="journey-empty-icon">🌊</span>
+                <p>这个瓶子还没有旅程记录</p>
+              </div>
+            `;
+          } else {
+            journeyTimeline.innerHTML = logs.map((log, index) => `
+              <div class="journey-item">
+                <div class="journey-dot">
+                  <span class="journey-dot-icon">${ACTION_ICONS[log.actionType] || '📍'}</span>
+                </div>
+                <div class="journey-line ${index === logs.length - 1 ? 'journey-line-last' : ''}"></div>
+                <div class="journey-content">
+                  <div class="journey-action">
+                    <span class="journey-nickname">${escapeHtml(log.nickname)}</span>
+                    <span>${ACTION_LABELS[log.actionType] || log.actionType}</span>
+                  </div>
+                  <div class="journey-time">${formatDate(log.createdAt)}</div>
+                </div>
+              </div>
+            `).join('');
+          }
+          journeySection.style.display = 'block';
+        } catch (err) {
+          journeyTimeline.innerHTML = '<p class="text-muted text-center">旅程日志加载失败</p>';
+          journeySection.style.display = 'block';
+        }
+      }
+
+      // ========================================
+      // 加载留言详情
+      // ========================================
+      async function loadMessageDetail() {
+        try {
+          const result = await DB.getMessageById(messageId);
+
+          if (!result.success || !result.data) {
+            loadingState.innerHTML = `
+              <p class="text-muted" style="font-size:1.1rem;">这个瓶子已漂远，或从未存在过...</p>
+              <a href="index.html" class="btn btn-primary mt-16" style="display:inline-block;">回到海边</a>
+            `;
+            return;
+          }
+
+          const msg = result.data;
+          currentMsg = msg;
+          loadingState.style.display = 'none';
+          detailMessage.style.display = 'block';
+          replySection.style.display = 'block';
+
+          const isVoice = !!msg.audioBlob;
+          const hasContent = msg.content && msg.content.trim();
+          const hasImage = !!msg.imageBlob;   // 视频上传功能新增
+          const hasVideo = !!msg.videoBlob;   // 视频上传功能新增
+
+          // 构建音频播放器 HTML（语音瓶置顶）
+          let audioHTML = '';
+          if (isVoice) {
+            const audioUrl = URL.createObjectURL(msg.audioBlob);
+            // 清理旧 URL
+            const oldUrl = detailMessage.dataset.audioUrl;
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            detailMessage.dataset.audioUrl = audioUrl;
+            audioHTML = `
+              <div class="detail-audio-player voice-player-card">
+                <div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
+                  <span class="voice-badge">🎵 语音留言</span>
+                  ${msg.duration ? `<span class="duration-badge">${formatDuration(msg.duration)}</span>` : ''}
+                </div>
+                <audio id="detail-audio" controls src="${audioUrl}"></audio>
+              </div>
+            `;
+          }
+
+          // 图片展示 -- 视频上传功能新增
+          let imageHTML = '';
+          if (hasImage) {
+            const imgUrl = URL.createObjectURL(msg.imageBlob);
+            detailMessage.dataset.imgUrl = imgUrl;
+            imageHTML = `
+              <div class="detail-media-wrapper">
+                <img src="${imgUrl}" alt="留言图片" class="detail-media-img" loading="lazy">
+              </div>
+            `;
+          }
+
+          // 视频播放器 -- 视频上传功能新增
+          let videoHTML = '';
+          if (hasVideo) {
+            const vidUrl = URL.createObjectURL(msg.videoBlob);
+            detailMessage.dataset.vidUrl = vidUrl;
+            videoHTML = `
+              <div class="detail-media-wrapper">
+                <video class="detail-media-video" controls preload="metadata" src="${vidUrl}"></video>
+              </div>
+            `;
+          }
+
+          // 文本内容
+          const contentHTML = hasContent
+            ? `<div class="content">${escapeHtml(msg.content)}</div>`
+            : (isVoice ? '<div class="content" style="color:#607888; font-style:italic;">（纯语音留言，无文字内容）</div>' : '');
+
+          // 诗歌展示
+          const isPoem = msg.isPoem || msg.type === 'story' && msg.content && msg.content.includes('\n');
+          const poemHTML = isPoem
+            ? `<div class="detail-poem">${formatPoemContent(msg.content)}</div>
+               ${msg.poemKeywords ? `<div class="detail-poem-keywords">🖋️ ${escapeHtml(msg.poemKeywords)}</div>` : ''}
+               ${msg.poemParentId ? `<div class="detail-poem-source">续写自 <a href="detail.html?messageId=${msg.poemParentId}">#${msg.poemParentId}</a></div>` : ''}`
+            : '';
+
+          // 波形图
+          const waveformHTML = (msg.waveformData && Array.isArray(msg.waveformData))
+            ? `<div class="detail-waveform-container">
+                 <canvas class="detail-waveform-canvas" id="detail-waveform-canvas" width="600" height="120"></canvas>
+               </div>`
+            : '';
+
+          // AI 回响
+          const echoHTML = msg.aiEcho
+            ? `<div class="detail-ai-echo">"${escapeHtml(msg.aiEcho)}"</div>`
+            : '';
+          // 情绪标签
+          const emotionHTML = msg.emotion
+            ? `<span class="detail-emotion-tag emotion-${msg.emotion}">${getEmotionLabel(msg.emotion)}</span>`
+            : '';
+
+          detailMessage.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:16px; flex-wrap:wrap;">
+              <span class="type-badge ${getTypeClass(msg.type)}">${escapeHtml(getTypeLabel(msg.type))}</span>
+              ${isVoice ? '<span class="voice-badge">🎵 语音留言</span>' : ''}
+              ${hasVideo ? '<span class="video-badge">🎬 视频</span>' : ''}
+              ${hasContent ? `<button class="btn-voice-speak btn-icon js-speak-msg" data-text="${escapeHtml(msg.content)}"
+                style="${typeof Voice !== 'undefined' && Voice.hasSynthesis ? '' : 'display:none;'}">
+                🔊 朗读
+              </button>` : ''}<!-- UI优化：朗读按钮添加图标样式 -->
+            </div>
+            ${audioHTML}
+            <canvas id="voice-ripple-canvas" width="300" height="60" 
+                    style="width:100%; height:60px; border-radius:8px; 
+                           background:rgba(0,0,0,0.15); display:none;"></canvas>
+            ${imageHTML}
+            ${videoHTML}
+            ${contentHTML}
+            ${poemHTML}
+            ${isPoem ? `<button class="btn btn-secondary btn-sm btn-icon" id="continue-poem-btn" style="margin-top:12px;">📝 续写一句</button>` : ''}
+            ${waveformHTML}
+            ${emotionHTML}
+            ${echoHTML}
+            <div class="meta">
+              <span>来自 ${escapeHtml(msg.nickname)}</span>
+              ${msg.city ? `<span class="city-badge">📍 ${escapeHtml(msg.city)}</span>` : ''}
+              <span>${formatDate(msg.createdAt)}</span>
+              <span class="reply-count-badge">💬 ${msg.replyCount || 0}</span>
+              <button class="btn-favorite" id="btn-favorite" title="收藏">
+                <span id="favorite-icon">🤍</span>
+              </button>
+            </div>
+          `;
+
+          // ★ 检查收藏状态并启动声纹涟漪
+          if (isLoggedIn && messageId) checkFavoriteStatus();
+          setTimeout(startVoiceRipple, 200);
+
+          // ★ 如果是故事瓶，加载故事段落
+          if (msg.type === '故事接力' || msg.storyId) {
+            loadStorySegments(msg);
+          }
+
+          // ★ 显示反向漂流按钮
+          if (currentMsg && currentMsg.recyclable && currentMsg.status === 'drifting') {
+            const recycleActions = document.getElementById('recycle-actions');
+            if (recycleActions) recycleActions.style.display = 'block';
+          }
+        } catch (err) {
+          loadingState.innerHTML = '<p class="text-muted">加载失败，请稍后重试</p>';
+        }
+      }
+
+      // ★ 加载故事段落
+      async function loadStorySegments(msg) {
+        const storyId = msg.storyId || msg.id;
+        const section = document.getElementById('story-segments-section');
+        if (!section) return;
+        
+        section.style.display = 'block';
+        
+        try {
+          const result = await DB.getStorySegments(storyId);
+          if (!result.success) return;
+          
+          const segments = result.data || [];
+          const segmentsList = document.getElementById('story-segments-list');
+          const progress = document.getElementById('story-progress');
+          const continueArea = document.getElementById('story-continue-area');
+          const completedBanner = document.getElementById('story-completed-banner');
+          const completeBtn = document.getElementById('story-complete-btn');
+          
+          progress.textContent = `(${segments.length}/10 段)`;
+          
+          // 渲染段落
+          segmentsList.innerHTML = segments.map((seg, i) => `
+            <div class="story-segment ${i === segments.length - 1 ? 'story-segment-latest' : ''}">
+              <div class="story-segment-header">
+                <span class="story-segment-index">第${seg.segmentIndex}段</span>
+                <span class="story-segment-author">${escapeHtml(seg.authorNickname)}</span>
+                <span class="story-segment-time">${formatDate(seg.createdAt)}</span>
+              </div>
+              <div class="story-segment-content">${escapeHtml(seg.content)}</div>
+            </div>
+          `).join('');
+          
+          // 检查是否完成
+          const isCompleted = segments.some(s => s.isStoryCompleted);
+          if (isCompleted || segments.length >= 10) {
+            continueArea.style.display = 'none';
+            completedBanner.style.display = 'block';
+          } else {
+            continueArea.style.display = isLoggedIn ? 'block' : 'none';
+            completedBanner.style.display = 'none';
+            // 若段数>=5，显示"完成故事"按钮
+            if (segments.length >= 5 && isLoggedIn) {
+              completeBtn.style.display = 'inline-flex';
+            }
+          }
+        } catch (_) {}
+      }
+
+      // ========================================
+      // 加载回复列表
+      // ========================================
+      async function loadReplies() {
+        try {
+          const result = await DB.getReplies(messageId);
+
+          if (!result.success) {
+            replyList.innerHTML = '<p class="text-muted text-center">回复加载失败</p>';
+            return;
+          }
+
+          const replies = result.data || [];
+          replyCountBadge.textContent = `💬 ${replies.length} 条回复`;
+
+          if (replies.length === 0) {
+            replyList.innerHTML = `
+              <div class="text-center" style="padding:32px 0;">
+                <p class="text-muted" style="font-size:0.95rem;">还没有回复，来说点什么吧</p>
+              </div>
+            `;
+            return;
+          }
+
+          replyList.innerHTML = replies.map(reply => `
+            <div class="reply-item">
+              <div class="author">${escapeHtml(reply.authorNickname)}</div>
+              <div class="content">${escapeHtml(reply.content)}</div>
+              <div class="time" style="display:flex; align-items:center; gap:8px;">
+                <span>${formatDate(reply.createdAt)}</span>
+                <button class="btn-voice-speak btn-voice-speak-sm btn-icon js-speak-reply"
+                  data-text="${escapeHtml(reply.content)}"
+                  style="${typeof Voice !== 'undefined' && Voice.hasSynthesis ? '' : 'display:none;'}">
+                  🔊
+                </button><!-- UI优化：朗读按钮添加图标样式 -->
+              </div>
+            </div>
+          `).join('');
+        } catch (err) {
+          replyList.innerHTML = '<p class="text-muted text-center">回复加载失败</p>';
+        }
+      }
+
+      // ---- 反向漂流 ----
+      const recycleActions = document.getElementById('recycle-actions');
+      const returnBottleBtn = document.getElementById('return-bottle-btn');
+      const collectBottleBtn = document.getElementById('collect-bottle-btn');
+
+      if (returnBottleBtn) {
+        returnBottleBtn.addEventListener('click', async () => {
+          if (!confirm('确定要将这个瓶子放回海里吗？')) return;
+          returnBottleBtn.disabled = true;
+          const result = await DB.returnBottle(messageId);
+          if (result.success) {
+            showToast('瓶子已放回海里，主人将收到通知');
+            recycleActions.innerHTML = '<p style="color:#8899aa;font-size:0.85rem;">🌊 已放回海里</p>';
+          } else {
+            showToast(result.error || '操作失败');
+            returnBottleBtn.disabled = false;
+          }
+        });
+      }
+
+      if (collectBottleBtn) {
+        collectBottleBtn.addEventListener('click', async () => {
+          if (!confirm('确定要永久珍藏这个瓶子吗？')) return;
+          collectBottleBtn.disabled = true;
+          const result = await DB.collectBottle(messageId);
+          if (result.success) {
+            showToast('瓶子已珍藏，主人将收到通知');
+            recycleActions.innerHTML = '<p style="color:#8899aa;font-size:0.85rem;">💎 已珍藏</p>';
+          } else {
+            showToast(result.error || '操作失败');
+            collectBottleBtn.disabled = false;
+          }
+        });
+      }
+
+      // ---- 续写诗歌 ----
+      const continuePoemBtn = document.getElementById('continue-poem-btn');
+      if (continuePoemBtn) {
+        continuePoemBtn.addEventListener('click', () => {
+          const line = prompt('请输入你续写的一句诗：');
+          if (!line || !line.trim()) return;
+          const user = Auth.getUser();
+          if (!user) { showToast('请先登录'); return; }
+          DB.createMessage(
+            user.uid, user.nickname, line.trim(), 'poem', true, null, 0, null, null, null, null,
+            false, null, null, null, null, false, false, null, true, currentMsg.poemKeywords || '',
+            messageId, false
+          ).then(res => {
+            if (res.success) {
+              showToast('续写已投递！');
+              setTimeout(() => loadReplies(), 500);
+            } else {
+              showToast(res.error || '续写失败');
+            }
+          });
+        });
+      }
+
+      // ========================================
+      // 发送回复
+      // ========================================
+      replySubmitBtn.addEventListener('click', async () => {
+        const content = replyInput.value.trim();
+        if (!content) {
+          showToast('请输入回复内容', 'error');
+          return;
+        }
+
+        if (!isLoggedIn) {
+          showToast('请先登录', 'error');
+          return;
+        }
+
+        const currentUser = Auth.getUser();
+        const userId = currentUser?.uid;
+        const nickname = currentUser?.nickname || '匿名';
+
+        // 禁用按钮
+        replySubmitBtn.disabled = true;
+        replySubmitBtn.textContent = '发送中...';
+
+        try {
+          const result = await DB.addReply(messageId, userId, nickname, content);
+
+          if (result.success) {
+            replyInput.value = '';
+            // 实时刷新回复列表、留言详情和旅程日志
+            await Promise.all([loadReplies(), loadMessageDetail(), loadJourneyLogs()]);
+            showToast('回复已发送', 'success');
+          } else {
+            showToast(result.error || '发送失败，请稍后再试', 'error');
+          }
+        } catch (err) {
+          showToast('网络错误，请稍后再试', 'error');
+        } finally {
+          replySubmitBtn.disabled = false;
+          replySubmitBtn.textContent = '发送';
+        }
+      });
+
+      // 回车发送（Ctrl+Enter / 单独 Enter）
+      replyInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault();
+          replySubmitBtn.click();
+        }
+      });
+
+      // ---- 语音朗读逻辑（事件委托） ----
+      let currentSpeakBtn = null;  // 当前正在朗读的按钮元素
+
+      document.addEventListener('click', (e) => {
+        const speakBtn = e.target.closest('.js-speak-msg') || e.target.closest('.js-speak-reply');
+        if (!speakBtn) return;
+
+        const text = speakBtn.getAttribute('data-text');
+        if (!text) return;
+
+        // 如果点击的是正在朗读的按钮 → 停止
+        if (speakBtn === currentSpeakBtn) {
+          Voice.stopAll();
+          resetSpeakBtn(speakBtn);
+          currentSpeakBtn = null;
+          return;
+        }
+
+        // 停止前一个朗读
+        if (currentSpeakBtn) {
+          resetSpeakBtn(currentSpeakBtn);
+        }
+        Voice.stopAll();
+
+        // 开始朗读
+        const ctrl = Voice.speakText(text);
+        if (ctrl) {
+          speakBtn.classList.add('speaking');
+          speakBtn.innerHTML = '⏹️ 停止朗读';
+          currentSpeakBtn = speakBtn;
+
+          // 监听朗读结束（轮询方式，因为 SpeechSynthesis 事件不可靠）
+          const checkEnd = setInterval(() => {
+            if (!ctrl.isSpeaking()) {
+              clearInterval(checkEnd);
+              resetSpeakBtn(speakBtn);
+              if (currentSpeakBtn === speakBtn) currentSpeakBtn = null;
+            }
+          }, 300);
+        }
+      });
+
+      function resetSpeakBtn(btn) {
+        btn.classList.remove('speaking');
+        if (btn.classList.contains('js-speak-msg')) {
+          btn.innerHTML = '🔊 朗读';
+        } else {
+          btn.innerHTML = '🔊';
+        }
+      }
+
+      // ★ 续写故事
+      const storyContinueBtn = document.getElementById('story-continue-btn');
+      if (storyContinueBtn) {
+        storyContinueBtn.addEventListener('click', async () => {
+          const input = document.getElementById('story-continue-input');
+          const content = input.value.trim();
+          if (!content) {
+            showToast('请输入续写内容');
+            return;
+          }
+          if (!isLoggedIn) {
+            showToast('请先登录');
+            return;
+          }
+          
+          storyContinueBtn.disabled = true;
+          storyContinueBtn.textContent = '提交中...';
+          
+          try {
+            const result = await DB.continueStory(messageId, content);
+            if (result.success) {
+              input.value = '';
+              showToast('续写成功！');
+              // 重新加载详情和故事段落
+              await loadMessageDetail();
+              await loadStorySegments({ storyId: result.data.storyId, id: messageId });
+            } else {
+              showToast(result.error || '续写失败');
+            }
+          } catch (_) {
+            showToast('续写失败');
+          } finally {
+            storyContinueBtn.disabled = false;
+            storyContinueBtn.textContent = '✍️ 续写故事';
+          }
+        });
+      }
+
+      // ★ 完成故事
+      const storyCompleteBtn = document.getElementById('story-complete-btn');
+      if (storyCompleteBtn) {
+        storyCompleteBtn.addEventListener('click', async () => {
+          if (!confirm('确定要完成这个故事吗？完成后将无法继续续写。')) return;
+          
+          storyCompleteBtn.disabled = true;
+          try {
+            const result = await DB.completeStory(messageId);
+            if (result.success) {
+              showToast('故事已完成！');
+              await loadMessageDetail();
+            } else {
+              showToast(result.error || '操作失败');
+            }
+          } catch (_) {
+            showToast('操作失败');
+          } finally {
+            storyCompleteBtn.disabled = false;
+          }
+        });
+      }
+
+      // ★ 生成故事海报
+      const storyPosterBtn = document.getElementById('story-poster-btn');
+      if (storyPosterBtn) {
+        storyPosterBtn.addEventListener('click', async () => {
+          const storyId = messageId;
+          try {
+            const result = await DB.getStorySegments(storyId);
+            if (!result.success || !result.data.length) {
+              showToast('无法获取故事数据');
+              return;
+            }
+            
+            const segments = result.data;
+            // 创建 Canvas 海报
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+            const width = 800;
+            const padding = 40;
+            const lineHeight = 28;
+            const titleHeight = 80;
+            
+            // 计算高度
+            let totalHeight = titleHeight + padding;
+            segments.forEach(seg => {
+              totalHeight += lineHeight + 20 + lineHeight * Math.ceil(seg.content.length / 30);
+            });
+            totalHeight += padding;
+            
+            canvas.width = width;
+            canvas.height = Math.max(totalHeight, 600);
+            
+            // 海景背景渐变
+            const bgGrad = ctx.createLinearGradient(0, 0, 0, canvas.height);
+            bgGrad.addColorStop(0, '#0a1628');
+            bgGrad.addColorStop(0.5, '#1a3a5c');
+            bgGrad.addColorStop(1, '#0d2840');
+            ctx.fillStyle = bgGrad;
+            ctx.fillRect(0, 0, width, canvas.height);
+            
+            // 标题
+            ctx.fillStyle = '#e8b47c';
+            ctx.font = 'bold 32px "Nunito", sans-serif';
+            ctx.textAlign = 'center';
+            ctx.fillText('📖 漂流瓶故事', width / 2, 60);
+            
+            // 段落
+            let y = titleHeight;
+            ctx.textAlign = 'left';
+            segments.forEach((seg, i) => {
+              ctx.fillStyle = '#e8b47c';
+              ctx.font = 'bold 16px "Nunito", sans-serif';
+              ctx.fillText(`第${seg.segmentIndex}段 — ${seg.authorNickname}`, padding, y);
+              y += lineHeight;
+              
+              ctx.fillStyle = '#e0e8f0';
+              ctx.font = '15px "Nunito", sans-serif';
+              const words = seg.content.split('');
+              let line = '';
+              for (let j = 0; j < words.length; j++) {
+                line += words[j];
+                if (line.length >= 30 || j === words.length - 1) {
+                  ctx.fillText(line, padding, y);
+                  y += lineHeight;
+                  line = '';
+                }
+              }
+              y += 20;
+            });
+            
+            // 水印
+            ctx.fillStyle = 'rgba(224, 232, 240, 0.3)';
+            ctx.font = '12px "Nunito", sans-serif';
+            ctx.textAlign = 'right';
+            ctx.fillText('漂流瓶留言空间', width - padding, canvas.height - 20);
+            
+            // 下载
+            canvas.toBlob(blob => {
+              const url = URL.createObjectURL(blob);
+              const a = document.createElement('a');
+              a.href = url;
+              a.download = '故事海报_' + new Date().toISOString().slice(0, 10) + '.png';
+              a.click();
+              URL.revokeObjectURL(url);
+              showToast('海报已生成！');
+            }, 'image/png');
+          } catch (_) {
+            showToast('生成海报失败');
+          }
+        });
+      }
+
+      // 绘制波形图
+      if (msg.waveformData && Array.isArray(msg.waveformData)) {
+        setTimeout(() => {
+          const canvas = document.getElementById('detail-waveform-canvas');
+          if (!canvas) return;
+          const ctx = canvas.getContext('2d');
+          const data = msg.waveformData;
+          const len = data.length;
+          const w = canvas.width;
+          const h = canvas.height;
+          const midY = h / 2;
+          const maxVal = Math.max(...data, 0.01);
+
+          ctx.clearRect(0, 0, w, h);
+          ctx.beginPath();
+          ctx.strokeStyle = 'rgba(68, 136, 204, 0.8)';
+          ctx.lineWidth = 2;
+          ctx.lineJoin = 'round';
+          for (let i = 0; i < len; i++) {
+            const x = (i / (len - 1)) * w;
+            const y = midY - (data[i] / maxVal) * (midY - 10);
+            if (i === 0) ctx.moveTo(x, y);
+            else ctx.lineTo(x, y);
+          }
+          ctx.stroke();
+
+          // 镜像填充
+          ctx.lineTo(w, midY + (data[len - 1] / maxVal) * (midY - 10));
+          for (let i = len - 1; i >= 0; i--) {
+            const x = (i / (len - 1)) * w;
+            const y = midY + (data[i] / maxVal) * (midY - 10);
+            ctx.lineTo(x, y);
+          }
+          ctx.closePath();
+          const gradient = ctx.createLinearGradient(0, 0, 0, h);
+          gradient.addColorStop(0, 'rgba(68, 136, 204, 0.3)');
+          gradient.addColorStop(0.5, 'rgba(68, 136, 204, 0.05)');
+          gradient.addColorStop(1, 'rgba(68, 136, 204, 0.3)');
+          ctx.fillStyle = gradient;
+          ctx.fill();
+        }, 100);
+      }
+
+      // 页面卸载时清理所有媒体 URL
+      window.addEventListener('beforeunload', () => {
+        stopVoiceRipple();
+        const audioUrl = detailMessage.dataset.audioUrl;
+        if (audioUrl) URL.revokeObjectURL(audioUrl);
+        const imgUrl = detailMessage.dataset.imgUrl;
+        if (imgUrl) URL.revokeObjectURL(imgUrl);
+        const vidUrl = detailMessage.dataset.vidUrl;
+        if (vidUrl) URL.revokeObjectURL(vidUrl);
+      });
+    });
+
+    // ========================================
+    // 工具函数
+    // ========================================
+    function getTypeLabel(type) {
+      const map = { share: '生活分享', question: '疑难问题', mood: '心情说说', story: '故事接力' };
+      return map[type] || '生活分享';
+    }
+
+    function getTypeClass(type) {
+      const map = {
+        'share': 'share', '生活分享': 'share',
+        'question': 'question', '疑难问题': 'question',
+        'mood': 'mood', '心情说说': 'mood',
+        'story': 'story', '故事接力': 'story'
+      };
+      return map[type] || 'share';
+    }
+
+    function getEmotionLabel(emotion) {
+      const map = { joy: '😊 喜悦', sadness: '😢 悲伤', anxiety: '😰 焦虑', anger: '😠 愤怒', calm: '😌 平静' };
+      return map[emotion] || emotion;
+    }
+
+    function formatPoemContent(content) {
+      if (!content) return '';
+      return content.split('\n').map(line => escapeHtml(line)).join('<br>');
+    }
+  </script>
+</body>
+</html>

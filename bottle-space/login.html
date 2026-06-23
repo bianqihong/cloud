@@ -1,0 +1,206 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="description" content="登录 / 注册 - 漂流瓶留言空间">
+  <meta name="theme-color" content="#0a1628">
+  <title>登录 / 注册 - 漂流瓶留言空间</title>
+  <!-- UI优化：内联页面过渡动画，确保在 CSS 加载前即可生效 -->
+  <style>
+    body { animation: pageFadeIn 0.5s ease-out; }
+    @keyframes pageFadeIn { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: translateY(0); } }
+    .page-exit { animation: pageFadeOut 0.25s ease-in forwards; }
+    @keyframes pageFadeOut { to { opacity: 0; transform: translateY(-8px); } }
+  </style>
+  <link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body>
+  <!-- 3D 场景容器 -->
+  <div id="three-container"></div>
+
+  <!-- 导航栏 -->
+  <nav class="navbar">
+    <a class="navbar-brand" href="index.html">漂流瓶空间</a>
+    <ul class="navbar-links">
+      <li><a href="index.html">首页</a></li>
+      <li><a href="create.html">写瓶子</a></li>
+      <li><a href="my_bottles.html">我的瓶子</a></li>
+      <li><a href="friends.html">好友</a></li>
+      <li><a href="achievements.html">成就</a></li>
+      <li><a href="garden.html">花园</a></li>
+      <li><a href="review.html">回顾</a></li>
+      <li><a href="museum.html">博物馆</a></li>
+      <li><a href="recycled.html">回收站</a></li>
+      <li><a href="login.html" id="nav-auth-link">登录</a></li>
+    </ul>
+  </nav>
+
+  <!-- 主内容区域 -->
+  <div class="content-overlay">
+    <div class="card">
+      <h2 class="card-title" id="form-title">登录</h2>
+
+      <!-- 登录表单 -->
+      <form id="login-form">
+        <div class="form-group">
+          <label for="login-username">用户名</label>
+          <input type="text" id="login-username" class="form-input" placeholder="请输入用户名" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="login-password">密码</label>
+          <input type="password" id="login-password" class="form-input" placeholder="请输入密码" required autocomplete="current-password">
+        </div>
+        <div id="login-error" class="text-muted" style="color:#e08888; font-size:0.85rem; margin-bottom:12px; display:none;"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="login-btn">登录</button>
+      </form>
+
+      <!-- 注册表单（默认隐藏） -->
+      <form id="register-form" style="display:none;">
+        <div class="form-group">
+          <label for="register-nickname">昵称</label>
+          <input type="text" id="register-nickname" class="form-input" placeholder="请输入昵称" required autocomplete="nickname">
+        </div>
+        <div class="form-group">
+          <label for="register-username">用户名</label>
+          <input type="text" id="register-username" class="form-input" placeholder="请输入用户名" required autocomplete="username">
+        </div>
+        <div class="form-group">
+          <label for="register-password">密码</label>
+          <input type="password" id="register-password" class="form-input" placeholder="请输入密码（至少6位）" required minlength="6" autocomplete="new-password">
+        </div>
+        <div id="register-error" class="text-muted" style="color:#e08888; font-size:0.85rem; margin-bottom:12px; display:none;"></div>
+        <button type="submit" class="btn btn-primary btn-block" id="register-btn">注册</button>
+      </form>
+
+      <!-- UI优化：切换链接改为按钮样式，视觉更突出 -->
+      <p class="text-center mt-24">
+        <span id="toggle-text">还没有账号？</span>
+        <button class="btn btn-secondary" id="toggle-link">去注册</button>
+      </p>
+    </div>
+  </div>
+
+  <!-- Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
+  <!-- 项目 JS：本地存储（localStorage），无需任何后端服务 -->
+  <script src="assets/js/db.js"></script>
+  <script src="assets/js/auth.js"></script>
+  <script src="assets/js/three-scene.js"></script>
+  <script src="assets/js/main.js"></script>
+
+  <!--
+    页面交互逻辑
+    Auth / DB 均为常规脚本，同步加载，无需 DOMContentLoaded 等待。
+  -->
+  <script>
+    // 已登录则自动跳转首页
+    Auth.redirectIfAuthenticated();
+
+    let isLoginMode = true;
+
+    const loginForm = document.getElementById('login-form');
+    const registerForm = document.getElementById('register-form');
+    const formTitle = document.getElementById('form-title');
+    const toggleText = document.getElementById('toggle-text');
+    const toggleLink = document.getElementById('toggle-link');
+    const loginError = document.getElementById('login-error');
+    const registerError = document.getElementById('register-error');
+    const loginBtn = document.getElementById('login-btn');
+    const registerBtn = document.getElementById('register-btn');
+
+    function showErrorInline(el, msg) {
+      el.textContent = msg;
+      el.style.display = 'block';
+    }
+
+      // 切换登录/注册
+      toggleLink.addEventListener('click', (e) => {
+        e.preventDefault();
+        isLoginMode = !isLoginMode;
+        if (isLoginMode) {
+          loginForm.style.display = 'block';
+          registerForm.style.display = 'none';
+          formTitle.textContent = '登录';
+          toggleText.textContent = '还没有账号？';
+          toggleLink.textContent = '去注册';
+        } else {
+          loginForm.style.display = 'none';
+          registerForm.style.display = 'block';
+          formTitle.textContent = '注册';
+          toggleText.textContent = '已有账号？';
+          toggleLink.textContent = '去登录';
+        }
+        loginError.style.display = 'none';
+        registerError.style.display = 'none';
+      });
+
+      // 登录提交
+      loginForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const username = document.getElementById('login-username').value.trim();
+        const password = document.getElementById('login-password').value;
+
+        loginBtn.disabled = true;
+        loginBtn.textContent = '登录中...';
+        loginError.style.display = 'none';
+
+        try {
+          await Auth.login(username, password);
+          const redirect = new URLSearchParams(window.location.search).get('redirect');
+          window.location.href = redirect || 'index.html';
+        } catch (err) {
+          loginError.textContent = mapAuthError(err);
+          loginError.style.display = 'block';
+        } finally {
+          loginBtn.disabled = false;
+          loginBtn.textContent = '登录';
+        }
+      });
+
+      // 注册提交
+      registerForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+
+        const nickname = document.getElementById('register-nickname').value.trim();
+        const username = document.getElementById('register-username').value.trim();
+        const password = document.getElementById('register-password').value;
+
+        registerBtn.disabled = true;
+        registerBtn.textContent = '注册中...';
+        registerError.style.display = 'none';
+
+        try {
+          await Auth.register(username, password, nickname);
+          const redirect = new URLSearchParams(window.location.search).get('redirect');
+          window.location.href = redirect || 'index.html';
+        } catch (err) {
+          registerError.textContent = mapAuthError(err);
+          registerError.style.display = 'block';
+        } finally {
+          registerBtn.disabled = false;
+          registerBtn.textContent = '注册';
+        }
+      });
+
+      // 将错误消息映射为中文提示
+    function mapAuthError(err) {
+      const msg = err.message || err.code || '';
+      const map = {
+        '用户名不能为空': '用户名不能为空',
+        '密码不能为空': '密码不能为空',
+        '密码至少需要6位字符': '密码强度不足，请至少使用6位字符',
+        '该用户名已被注册': '该用户名已被注册',
+        '该用户名未注册': '该用户名未注册',
+        '密码错误': '密码错误'
+      };
+      for (const [key, text] of Object.entries(map)) {
+        if (msg.includes(key)) return text;
+      }
+      return msg || '操作失败，请稍后再试';
+    }
+  </script>
+</body>
+</html>
